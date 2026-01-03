@@ -22,6 +22,7 @@ import {
 } from "react-icons/hi";
 import { messagingService } from "../../services/messagingService";
 import NotificationDropdown from "../../components/NotificationDropdown";
+import UserAvatar from "../../components/UserAvatar";
 import Footer from "../../components/Footer";
 import "./TeacherDashboard.css";
 import "./TeacherNotifications.css";
@@ -37,24 +38,54 @@ export default function TeacherNotifications() {
 
   const teacherMenuItems = [
     { id: "home", label: "Accueil", icon: HiHome, path: "/enseignant/dashboard" },
-    { id: "courses", label: "Mes Cours", icon: HiBookOpen, path: "/courses" },
+    { id: "courses", label: "Mes Cours", icon: HiBookOpen, path: "/enseignant/courses" },
     { id: "assignments", label: "Quiz", icon: HiClipboardList, path: "/enseignant/assignments" },
-    { id: "calendar", label: "Planning", icon: HiCalendar, path: "/enseignant/planning" },
+    { id: "planning", label: "Sessions", icon: HiCalendar, path: "/enseignant/planning" },
     { id: "messaging", label: "Messagerie", icon: HiChatAlt2, path: "/enseignant/messaging" },
     { id: "statistics", label: "Statistiques", icon: HiChartBar, path: "/enseignant/statistics" },
     { id: "resources", label: "Ressources", icon: HiDocumentText, path: "/enseignant/resources" },
   ];
 
   useEffect(() => {
-    const storedUser = localStorage.getItem("user");
-    if (storedUser) {
-      try {
-        setUser(JSON.parse(storedUser));
-      } catch (err) {
-        console.error("Erreur parsing user", err);
+    const loadUserProfile = async () => {
+      const storedUser = localStorage.getItem("user");
+      if (storedUser) {
+        try {
+          setUser(JSON.parse(storedUser));
+        } catch (err) {
+          console.error("Erreur parsing user", err);
+        }
       }
-    }
+
+      try {
+        const token = localStorage.getItem("token");
+        if (token) {
+          const response = await fetch("http://localhost:5000/api/profile/me", {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          });
+
+          if (response.ok) {
+            const profileData = await response.json();
+            setUser(prevUser => ({
+              ...prevUser,
+              ...profileData,
+              profile_image: profileData.profile_image
+            }));
+          }
+        }
+      } catch (error) {
+        console.error("Erreur chargement profil:", error);
+      }
+    };
+
+    loadUserProfile();
+  }, []);
+
+  useEffect(() => {
     fetchNotifications();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -249,14 +280,24 @@ export default function TeacherNotifications() {
               <NotificationDropdown />
               
               <div className="header-user-menu">
-                <div className="header-user-avatar" onClick={toggleProfileMenu}>
-                  <HiUser className="avatar-icon" />
-                  <span className="avatar-initials">{getInitials()}</span>
-                </div>
+                <UserAvatar
+                  firstName={user?.first_name}
+                  lastName={user?.last_name}
+                  profileImage={user?.profile_image}
+                  size={40}
+                  className="header-user-avatar"
+                  onClick={toggleProfileMenu}
+                />
                 {profileMenuOpen && (
                   <div className="header-profile-dropdown">
                     <div className="profile-dropdown-header">
-                      <div className="profile-dropdown-avatar">{getInitials()}</div>
+                      <UserAvatar
+                        firstName={user?.first_name}
+                        lastName={user?.last_name}
+                        profileImage={user?.profile_image}
+                        size={48}
+                        className="profile-dropdown-avatar"
+                      />
                       <div>
                         <p className="profile-dropdown-name">{getFullName()}</p>
                         <p className="profile-dropdown-email">{getEmail()}</p>

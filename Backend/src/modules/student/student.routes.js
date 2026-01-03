@@ -1,10 +1,17 @@
 const express = require("express");
 const router = express.Router();
 const {
+  getStudentCourses,
+  getStudentCourseById,
+  getStudentQuestions,
+  askQuestion,
   getStudentQuizzes,
   getQuizById,
   submitQuiz,
   getStudentBadges,
+  getAvailableCourses,
+  enrollInCourse,
+  unenrollFromCourse,
 } = require("./student.controller");
 
 const authMiddleware = require("../../middlewares/authMiddleware");
@@ -21,6 +28,13 @@ const checkStudentRole = (req, res, next) => {
 
 router.use(checkStudentRole);
 
+router.get("/courses", getStudentCourses);
+router.get("/courses/available", getAvailableCourses);
+router.get("/courses/:id", getStudentCourseById);
+router.post("/courses/:courseId/enroll", enrollInCourse);
+router.delete("/courses/:courseId/enroll", unenrollFromCourse);
+router.get("/questions", getStudentQuestions);
+router.post("/questions", askQuestion);
 router.get("/quizzes", getStudentQuizzes);
 router.get("/quizzes/:id", getQuizById);
 router.post("/quizzes/:id/submit", submitQuiz);

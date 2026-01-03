@@ -38,7 +38,7 @@
 
 /* Section statistiques par cours */
 .stats-by-course-section {
-  margin-top: 2rem;
+  margin-top: 2.5rem;
 }
 
 .section-title {
@@ -48,7 +48,7 @@
   font-size: 1.5rem;
   font-weight: 700;
   color: #1f2937;
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.75rem;
 }
 
 .section-title-icon {
@@ -59,15 +59,15 @@
 .course-stats-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 1.5rem;
+  gap: 1.75rem;
 }
 
 .course-stat-card {
   background: white;
-  border-radius: 1rem;
-  padding: 1.5rem;
+  border-radius: 16px;
+  padding: 1.75rem;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-  border: 1px solid #e5e7eb;
+  border: 1px solid #f3f4f6;
   transition: all 0.3s ease;
 }
 
@@ -150,23 +150,32 @@
 
 /* Section activité récente */
 .recent-activity-section {
-  margin-top: 2rem;
+  margin-top: 2.5rem;
 }
 
 .activity-timeline {
   background: white;
-  border-radius: 1rem;
+  border-radius: 16px;
   padding: 2rem;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-  border: 1px solid #e5e7eb;
+  border: 1px solid #f3f4f6;
 }
 
 .timeline-item {
   display: flex;
   gap: 1.5rem;
-  padding: 1.25rem 0;
+  padding: 1.5rem 0;
   border-bottom: 1px solid #f3f4f6;
   position: relative;
+  transition: all 0.2s ease;
+}
+
+.timeline-item:hover {
+  background: linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%);
+  margin: 0 -1rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
+  border-radius: 8px;
 }
 
 .timeline-item:last-child {
@@ -176,12 +185,13 @@
 .timeline-dot {
   width: 1rem;
   height: 1rem;
-  background: linear-gradient(135deg, #7c3aed, #5b21b6);
+  background: linear-gradient(135deg, #7c3aed, #a855f7);
   border-radius: 50%;
   flex-shrink: 0;
   margin-top: 0.25rem;
   position: relative;
   z-index: 1;
+  box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.1);
 }
 
 .timeline-item:not(:last-child) .timeline-dot::after {

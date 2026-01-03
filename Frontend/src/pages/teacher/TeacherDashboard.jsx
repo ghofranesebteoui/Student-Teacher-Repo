@@ -22,11 +22,20 @@ import {
   HiTrash,
   HiUpload,
   HiLink,
+  HiPlay,
+  HiSparkles,
+  HiChevronRight,
+  HiOutlineBookOpen,
+  HiTrendingUp,
+  HiSearch,
+  HiUserGroup,
+  HiLightBulb,
 } from "react-icons/hi";
 import { courseService } from "../../services/courseService";
 import { dashboardService } from "../../services/dashboardService";
 import InstantMessaging from "../../components/InstantMessaging";
 import NotificationDropdown from "../../components/NotificationDropdown";
+import UserAvatar from "../../components/UserAvatar";
 import Footer from "../../components/Footer";
 import "./TeacherDashboard.css"; // CSS spécifique enseignant
 
@@ -47,6 +56,10 @@ export default function TeacherDashboard({ handleLogout = () => {} }) {
   // États données dynamiques sidebar
   const [schedule, setSchedule] = useState([]);
   const [loadingDashboard, setLoadingDashboard] = useState(true);
+
+  // États dynamiques pour greeting et heure
+  const [greeting, setGreeting] = useState("");
+  const [currentTime, setCurrentTime] = useState(new Date());
 
   // États modal cours
   const [modalOpen, setModalOpen] = useState(false);
@@ -72,16 +85,65 @@ export default function TeacherDashboard({ handleLogout = () => {} }) {
   const fileInputRef = useRef(null);
   const videoUrlRef = useRef(null);
 
+  // Mise à jour de l'heure en temps réel
+  useEffect(() => {
+    const timer = setInterval(() => setCurrentTime(new Date()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Définir le message de salutation selon l'heure
+  useEffect(() => {
+    const hour = currentTime.getHours();
+    if (hour < 12) setGreeting("Bonjour");
+    else if (hour < 18) setGreeting("Bon après-midi");
+    else setGreeting("Bonsoir");
+  }, [currentTime]);
+
+  // Formater la date courante
+  const formatDate = () => {
+    const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+    return currentTime.toLocaleDateString('fr-FR', options);
+  };
+
   // ===================== CHARGEMENT USER + COURS =====================
   useEffect(() => {
-    const storedUser = localStorage.getItem("user");
-    if (storedUser) {
-      try {
-        setUser(JSON.parse(storedUser));
-      } catch (err) {
-        console.error("Erreur parsing user", err);
+    const loadUserProfile = async () => {
+      // Charger depuis localStorage d'abord
+      const storedUser = localStorage.getItem("user");
+      if (storedUser) {
+        try {
+          setUser(JSON.parse(storedUser));
+        } catch (err) {
+          console.error("Erreur parsing user", err);
+        }
       }
-    }
+
+      // Charger le profil complet depuis l'API pour obtenir profile_image
+      try {
+        const token = localStorage.getItem("token");
+        if (token) {
+          const response = await fetch("http://localhost:5000/api/profile/me", {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          });
+
+          if (response.ok) {
+            const profileData = await response.json();
+            // Mettre à jour l'utilisateur avec les données du profil
+            setUser(prevUser => ({
+              ...prevUser,
+              ...profileData,
+              profile_image: profileData.profile_image
+            }));
+          }
+        }
+      } catch (error) {
+        console.error("Erreur chargement profil:", error);
+      }
+    };
+
+    loadUserProfile();
 
     const fetchCourses = async () => {
       try {
@@ -131,9 +193,23 @@ export default function TeacherDashboard({ handleLogout = () => {} }) {
         setModalOpen(false);
       }
     };
+    
+    const handleClickOutside = (event) => {
+      // Fermer le menu profil en cliquant ailleurs
+      const profileMenu = document.querySelector(".header-user-menu");
+      if (profileMenu && !profileMenu.contains(event.target) && profileMenuOpen) {
+        setProfileMenuOpen(false);
+      }
+    };
+    
     window.addEventListener("keydown", handleEsc);
-    return () => window.removeEventListener("keydown", handleEsc);
-  }, []);
+    document.addEventListener("mousedown", handleClickOutside);
+    
+    return () => {
+      window.removeEventListener("keydown", handleEsc);
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [profileMenuOpen]);
 
   // ===================== FONCTIONS UI =====================
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
@@ -155,6 +231,11 @@ export default function TeacherDashboard({ handleLogout = () => {} }) {
   };
 
   const getEmail = () => user?.email || "enseignant@edunova.tn";
+
+  const getFirstName = () => {
+    if (!user) return "Enseignant";
+    return user.first_name || "Enseignant";
+  };
 
   // ===================== DONNÉES DYNAMIQUES =====================
   const teacherData = {
@@ -223,13 +304,65 @@ export default function TeacherDashboard({ handleLogout = () => {} }) {
   }
 
   const teacherMenuItems = [
-    { id: "home", label: "Accueil", icon: HiHome },
-    { id: "courses", label: "Mes Cours", icon: HiBookOpen },
-    { id: "assignments", label: "Quiz", icon: HiClipboardList },
-    { id: "calendar", label: "Planning", icon: HiCalendar },
-    { id: "messaging", label: "Messagerie", icon: HiChatAlt2 },
-    { id: "statistics", label: "Statistiques", icon: HiChartBar },
-    { id: "resources", label: "Ressources", icon: HiDocumentText },
+    { id: "home", label: "Accueil", icon: HiHome, path: "/enseignant/dashboard" },
+    { id: "courses", label: "Mes Cours", icon: HiBookOpen, path: "/enseignant/courses" },
+    { id: "assignments", label: "Quiz", icon: HiClipboardList, path: "/enseignant/assignments" },
+    { id: "planning", label: "Sessions", icon: HiCalendar, path: "/enseignant/planning" },
+    { id: "messaging", label: "Messagerie", icon: HiChatAlt2, path: "/enseignant/messaging" },
+    { id: "statistics", label: "Statistiques", icon: HiChartBar, path: "/enseignant/statistics" },
+    { id: "resources", label: "Ressources", icon: HiDocumentText, path: "/enseignant/resources" },
+  ];
+
+  // Actions rapides dynamiques
+  const quickActions = [
+    {
+      id: "new-course",
+      title: "Nouveau cours",
+      description: "Créer un cours",
+      icon: HiPlus,
+      color: "purple",
+      action: () => openCreateModal()
+    },
+    {
+      id: "create-quiz",
+      title: "Créer un quiz",
+      description: "Évaluer les étudiants",
+      icon: HiClipboardList,
+      color: "green",
+      action: () => navigate("/enseignant/quiz/create")
+    },
+    {
+      id: "schedule-session",
+      title: "Planifier une session",
+      description: "Organiser un cours",
+      icon: HiCalendar,
+      color: "blue",
+      action: () => openScheduleModal()
+    },
+    {
+      id: "add-resources",
+      title: "Ajouter des ressources",
+      description: "PDF, vidéos, liens",
+      icon: HiUpload,
+      color: "yellow",
+      action: () => navigate("/enseignant/resources")
+    },
+    {
+      id: "view-students",
+      title: "Voir les étudiants",
+      description: "Gérer les inscriptions",
+      icon: HiUserGroup,
+      color: "pink",
+      action: () => navigate("/enseignant/students")
+    },
+    {
+      id: "assignments",
+      title: "Devoirs",
+      description: "Gérer les travaux",
+      icon: HiDocumentText,
+      color: "red",
+      action: () => navigate("/enseignant/assignments")
+    }
   ];
 
   // ===================== MODAL COURS =====================
@@ -457,10 +590,10 @@ export default function TeacherDashboard({ handleLogout = () => {} }) {
   setActiveMenu(item.id);
   setSidebarOpen(false);
   if (item.id === "courses") {
-    navigate("/courses");
+    navigate("/enseignant/courses");
   } else if (item.id === "assignments") {
     navigate("/enseignant/assignments");
-  } else if (item.id === "calendar") {
+  } else if (item.id === "planning") {
     navigate("/enseignant/planning");
   } else if (item.id === "messaging") {
     navigate("/enseignant/messaging");
@@ -521,14 +654,24 @@ export default function TeacherDashboard({ handleLogout = () => {} }) {
           <div className="header-actions">
             <NotificationDropdown />
             <div className="header-user-menu">
-              <div className="header-user-avatar" onClick={toggleProfileMenu}>
-                <HiUser className="avatar-icon" />
-                <span className="avatar-initials">{getInitials()}</span>
-              </div>
+              <UserAvatar
+                firstName={user?.first_name}
+                lastName={user?.last_name}
+                profileImage={user?.profile_image}
+                size={40}
+                className="header-user-avatar"
+                onClick={toggleProfileMenu}
+              />
               {profileMenuOpen && (
                 <div className="header-profile-dropdown">
                   <div className="profile-dropdown-header">
-                    <div className="profile-dropdown-avatar">{getInitials()}</div>
+                    <UserAvatar
+                      firstName={user?.first_name}
+                      lastName={user?.last_name}
+                      profileImage={user?.profile_image}
+                      size={48}
+                      className="profile-dropdown-avatar"
+                    />
                     <div>
                       <p className="profile-dropdown-name">{getFullName()}</p>
                       <p className="profile-dropdown-email">{getEmail()}</p>
@@ -552,55 +695,121 @@ export default function TeacherDashboard({ handleLogout = () => {} }) {
       {/* MAIN CONTENT */}
       <main className="student-main-content">
         <div className="student-container">
-          <div className="page-header">
-            <h1 className="page-main-title">Tableau de bord Enseignant</h1>
-            <p className="page-main-subtitle">
-              Bienvenue, <strong>{getFullName()}</strong> ! Continuez votre progression
-            </p>
+          {/* TITRE DU DASHBOARD */}
+          <div className="dashboard-title-section">
+            <h1 className="dashboard-title">
+              <HiAcademicCap className="dashboard-title-icon" />
+              Tableau de bord Enseignant
+            </h1>
           </div>
 
-          {/* STATISTIQUES DÉTAILLÉES */}
-          <div className="teacher-stats-section">
-            <div className="stats-header">
-              <h2 className="stats-title">
-                <HiChartBar className="stats-title-icon" />
-                Statistiques et Performance
-              </h2>
-              <p className="stats-subtitle">Vue d'ensemble de votre activité d'enseignement</p>
+          {/* HERO WELCOME SECTION */}
+          <div className="welcome-hero-section">
+            <div className="welcome-hero-content">
+              <div className="welcome-text">
+                <span className="welcome-date">{formatDate()}</span>
+                <h1 className="welcome-title">
+                  {greeting}, <span className="highlight-name">{getFirstName()}</span> ! 👋
+                </h1>
+                <p className="welcome-subtitle">
+                  {teacherData.totalCourses > 0 
+                    ? `Vous avez ${teacherData.totalCourses} cours et ${teacherData.totalStudents} étudiants actifs.`
+                    : "Prêt à créer votre premier cours ?"}
+                </p>
+              </div>
+              <div className="welcome-actions">
+                <button className="welcome-btn primary" onClick={openCreateModal}>
+                  <HiPlus /> Créer un cours
+                </button>
+                <button className="welcome-btn secondary" onClick={openScheduleModal}>
+                  <HiCalendar /> Planifier une session
+                </button>
+              </div>
             </div>
+            <div className="welcome-hero-visual">
+              <div className="progress-ring-container">
+                <svg className="progress-ring" width="160" height="160">
+                  <circle cx="80" cy="80" r="70" fill="none" stroke="rgba(255,255,255,0.2)" strokeWidth="10" />
+                  <circle
+                    cx="80"
+                    cy="80"
+                    r="70"
+                    fill="none"
+                    stroke="white"
+                    strokeWidth="10"
+                    strokeDasharray={`${Math.min(teacherData.totalStudents, 100) * 4.4} 440`}
+                    strokeLinecap="round"
+                    transform="rotate(-90 80 80)"
+                    className="progress-ring-circle"
+                  />
+                </svg>
+                <div className="progress-ring-content">
+                  <span className="progress-ring-value">{teacherData.totalStudents}</span>
+                  <span className="progress-ring-label">Étudiants</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* STATISTIQUES */}
+          <div className="teacher-stats-section">
+            
 
             <div className="student-stats-grid">
-              <div className="student-stat-card">
-                <div className="stat-card-header">
-                  <span className="stat-card-label">Cours créés</span>
+              <div className="student-stat-card stat-card-animated" onClick={() => navigate("/enseignant/courses")}>
+                <div className="stat-card-icon-wrapper courses">
                   <HiFolder className="stat-card-icon" />
                 </div>
-                <div className="stat-card-value">{teacherData.totalCourses}</div>
-                <div className="stat-card-info">Tous actifs</div>
-              </div>
-              <div className="student-stat-card">
-                <div className="stat-card-header">
-                  <span className="stat-card-label">Étudiants</span>
-                  <HiUser className="stat-card-icon" />
+                <div className="stat-card-content">
+                  <span className="stat-card-value">{teacherData.totalCourses}</span>
+                  <span className="stat-card-label">Cours créés</span>
+                  <div className="stat-card-detail">
+                    <HiTrendingUp className="detail-icon" />
+                    <span>Tous actifs</span>
+                  </div>
                 </div>
-                <div className="stat-card-value">{teacherData.totalStudents}</div>
-                <div className="stat-card-info">Inscrits actifs</div>
               </div>
-              <div className="student-stat-card">
-                <div className="stat-card-header">
-                  <span className="stat-card-label">Ressources</span>
+
+              <div className="student-stat-card stat-card-animated">
+                <div className="stat-card-icon-wrapper students">
+                  <HiUserGroup className="stat-card-icon" />
+                </div>
+                <div className="stat-card-content">
+                  <span className="stat-card-value">{teacherData.totalStudents}</span>
+                  <span className="stat-card-label">Étudiants</span>
+                  <div className="stat-card-detail">
+                    <HiTrendingUp className="detail-icon" />
+                    <span>Inscrits actifs</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="student-stat-card stat-card-animated" onClick={() => navigate("/enseignant/resources")}>
+                <div className="stat-card-icon-wrapper resources">
                   <HiDocumentText className="stat-card-icon" />
                 </div>
-                <div className="stat-card-value">{teacherData.totalResources}</div>
-                <div className="stat-card-info">PDF, vidéos, quiz</div>
+                <div className="stat-card-content">
+                  <span className="stat-card-value">{teacherData.totalResources}</span>
+                  <span className="stat-card-label">Ressources</span>
+                  <div className="stat-card-detail">
+                    <HiFolder className="detail-icon" />
+                    <span>PDF, vidéos, quiz</span>
+                  </div>
+                </div>
               </div>
-              <div className="student-stat-card student-highlight-card">
-                <div className="stat-card-header">
-                  <span className="stat-card-label">Questions en attente</span>
+
+              <div className="student-stat-card stat-card-animated student-highlight-card">
+                <div className="stat-card-icon-wrapper questions">
                   <HiQuestionMarkCircle className="stat-card-icon" />
                 </div>
-                <div className="stat-card-value">{teacherData.pendingQuestions}</div>
-                <div className="stat-card-info">À répondre</div>
+                <div className="stat-card-content">
+                  <span className="stat-card-value">{teacherData.pendingQuestions}</span>
+                  <span className="stat-card-label">Questions en attente</span>
+                  <div className="stat-card-detail">
+                    <HiChatAlt2 className="detail-icon" />
+                    <span>À répondre</span>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -665,6 +874,38 @@ export default function TeacherDashboard({ handleLogout = () => {} }) {
             </div>
           </div>
 
+          {/* ACTIONS RAPIDES */}
+          <div className="quick-actions-section">
+            <div className="stats-header">
+              <h2 className="stats-title">
+                <HiSparkles className="stats-title-icon" />
+                Actions rapides
+              </h2>
+              <p className="stats-subtitle">Accédez rapidement à vos outils essentiels</p>
+            </div>
+            <div className="quick-actions-grid">
+              {quickActions.map((action) => {
+                const IconComponent = action.icon;
+                return (
+                  <button 
+                    key={action.id} 
+                    className="quick-action-card" 
+                    onClick={action.action}
+                  >
+                    <div className={`quick-action-icon ${action.color}`}>
+                      <IconComponent />
+                    </div>
+                    <div className="quick-action-content">
+                      <span className="quick-action-title">{action.title}</span>
+                      <span className="quick-action-desc">{action.description}</span>
+                    </div>
+                    <HiChevronRight className="quick-action-arrow" />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="student-content-grid">
             {/* COLONNE PRINCIPALE */}
             <div className="student-main-col">
@@ -672,7 +913,10 @@ export default function TeacherDashboard({ handleLogout = () => {} }) {
               <div className="student-content-card">
                 <div className="content-card-header">
                   <div>
-                    <h2 className="content-card-title">Mes cours</h2>
+                    <h2 className="content-card-title" style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+                      <HiBookOpen style={{ color: "#7c3aed", fontSize: "1.75rem" }} />
+                      Mes cours
+                    </h2>
                     <p className="content-card-description">Gérez vos cours et suivez la progression</p>
                   </div>
                   <button onClick={openCreateModal} className="student-primary-btn">
@@ -695,44 +939,65 @@ export default function TeacherDashboard({ handleLogout = () => {} }) {
                   <>
                     <p className="text-xs text-gray-400 mb-2">Debug: Affichage de {courses.length} cours (3 max)</p>
                     <div className="student-courses-list">
-                      {courses.slice(0, 3).map((course) => (
-                        <div
-                          key={course.id}
-                          className="student-course-card group"
-                          onClick={() => navigate(`/enseignant/course/${course.id}`)}
-                          style={{ cursor: "pointer" }}
-                        >
-                          <div className="course-card-icon"><HiFolder /></div>
-                          <div className="course-card-details flex-1">
-                            <h3 className="course-card-title">{course.title}</h3>
-                            <p className="course-card-meta">
-                              {course.description || "Aucune description"} • Créé le{" "}
-                              {new Date(course.createdAt || Date.now()).toLocaleDateString("fr-FR")}
-                            </p>
-                          </div>
-                          <div className="flex gap-3 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                            <button
-                              onClick={(e) => { e.stopPropagation(); openEditModal(course); }}
-                              className="course-action-btn course-edit-btn"
-                              title="Modifier"
+                      {courses.slice(0, 3).map((course, index) => {
+                        // Couleurs variées pour les folders
+                        const folderColors = [
+                          { bg: "#fee2e2", color: "#dc2626" }, // Rouge
+                          { bg: "#dbeafe", color: "#2563eb" }, // Bleu
+                          { bg: "#d1fae5", color: "#059669" }, // Vert
+                          { bg: "#fef3c7", color: "#d97706" }, // Jaune
+                          { bg: "#e9d5ff", color: "#7c3aed" }, // Violet
+                          { bg: "#fce7f3", color: "#db2777" }, // Rose
+                        ];
+                        const colorScheme = folderColors[index % folderColors.length];
+                        
+                        return (
+                          <div
+                            key={course.id}
+                            className="student-course-card group"
+                            onClick={() => navigate(`/enseignant/course/${course.id}`)}
+                            style={{ cursor: "pointer" }}
+                          >
+                            <div 
+                              className="course-card-icon" 
+                              style={{ 
+                                background: colorScheme.bg,
+                                color: colorScheme.color
+                              }}
                             >
-                              <HiPencil />
-                            </button>
-                            <button
-                              onClick={(e) => { e.stopPropagation(); handleDelete(course.id); }}
-                              className="course-action-btn course-delete-btn"
-                              title="Supprimer"
-                            >
-                              <HiTrash />
-                            </button>
+                              <HiFolder />
+                            </div>
+                            <div className="course-card-details flex-1">
+                              <h3 className="course-card-title">{course.title}</h3>
+                              <p className="course-card-meta">
+                                {course.description || "Aucune description"} • Créé le{" "}
+                                {new Date(course.createdAt || Date.now()).toLocaleDateString("fr-FR")}
+                              </p>
+                            </div>
+                            <div className="flex gap-3 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+                              <button
+                                onClick={(e) => { e.stopPropagation(); openEditModal(course); }}
+                                className="course-action-btn course-edit-btn"
+                                title="Modifier"
+                              >
+                                <HiPencil />
+                              </button>
+                              <button
+                                onClick={(e) => { e.stopPropagation(); handleDelete(course.id); }}
+                                className="course-action-btn course-delete-btn"
+                                title="Supprimer"
+                              >
+                                <HiTrash />
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                     {courses.length > 3 && (
                       <div style={{ textAlign: "center", marginTop: "1rem" }}>
                         <button 
-                          onClick={() => navigate("/courses")} 
+                          onClick={() => navigate("/enseignant/courses")} 
                           className="student-primary-btn"
                           style={{ background: "transparent", color: "#7c3aed", border: "1px solid #7c3aed" }}
                         >
@@ -744,68 +1009,8 @@ export default function TeacherDashboard({ handleLogout = () => {} }) {
                 )}
               </div>
 
-              {/* MESSAGERIE INSTANTANÉE */}
-              <div className="student-content-card messaging-section">
-                <h2 className="content-card-title">Messagerie avec les étudiants</h2>
-                <InstantMessaging user={user} />
-              </div>
+              
             </div>
-
-            {/* SIDEBAR DROITE */}
-            <aside className="student-sidebar">
-              {/* PLANNING */}
-              <div className="student-content-card">
-                <div className="flex justify-between items-center mb-4">
-                  <h3 className="content-card-title">
-                    Prochains cours (2 jours)
-                  </h3>
-                  <button 
-                    onClick={openScheduleModal}
-                    className="student-primary-btn"
-                    style={{ padding: "0.5rem 1rem", fontSize: "0.9rem" }}
-                  >
-                    <HiPlus className="mr-1" /> Planifier
-                  </button>
-                </div>
-                {loadingDashboard ? (
-                  <p className="text-center py-4 text-gray-500">Chargement...</p>
-                ) : upcomingClasses.length === 0 ? (
-                  <div className="text-center py-6">
-                    <HiCalendar className="mx-auto text-3xl text-gray-300 mb-2" />
-                    <p className="text-gray-500 text-sm">Aucun cours dans les 2 prochains jours</p>
-                    <button 
-                      onClick={openScheduleModal}
-                      className="mt-2 text-purple-600 text-sm underline"
-                    >
-                      Planifier un cours
-                    </button>
-                  </div>
-                ) : (
-                  <div className="student-events-list">
-                    {upcomingClasses.map((c, i) => (
-                      <div key={c.id || i} className="student-event-item group">
-                        <div className={`event-type-badge ${c.type || 'lecture'}`}><HiFolder /></div>
-                        <div className="event-item-content flex-1">
-                          <p className="event-item-title">{c.title}</p>
-                          <p className="event-item-date">
-                            <HiClock className="event-clock-icon" /> {c.date} • {c.students} étudiants
-                          </p>
-                          {c.location && <p className="event-item-location text-xs text-gray-400">{c.location}</p>}
-                        </div>
-                        <button
-                          onClick={(e) => { e.stopPropagation(); deleteSchedule(c.id); }}
-                          className="opacity-0 group-hover:opacity-100 transition-opacity duration-300 text-red-500 hover:text-red-700 p-2"
-                          title="Supprimer"
-                        >
-                          <HiTrash />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-            </aside>
           </div>
         </div>
       </main>

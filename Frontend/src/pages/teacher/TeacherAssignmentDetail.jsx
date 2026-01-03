@@ -11,8 +11,8 @@ import {
 } from "react-icons/hi";
 import { assignmentService } from "../../services/assignmentService";
 import Footer from "../../components/Footer";
-import "./TeacherCourseDetail.css";
-import "./TeacherAssignments.css";
+import "./TeacherDashboard.css";
+import "./TeacherDashboard.css";
 
 export default function TeacherAssignmentDetail() {
   const { id } = useParams();

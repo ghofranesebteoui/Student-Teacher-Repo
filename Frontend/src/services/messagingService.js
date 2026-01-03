@@ -34,6 +34,22 @@ export const messagingService = {
     return res.json();
   },
 
+  // Récupérer les enseignants des cours de l'étudiant
+  async getMyTeachers() {
+    const token = getToken();
+    if (!token) throw new Error("Non authentifié");
+
+    const res = await fetch(`${API_URL}/messaging/my-teachers`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+    });
+
+    if (!res.ok) throw new Error("Erreur chargement enseignants");
+    return res.json();
+  },
+
   // Récupérer les messages d'une conversation
   async getMessages(conversationId) {
     const token = getToken();
@@ -76,9 +92,13 @@ export const messagingService = {
   },
 
   // Créer une nouvelle conversation
-  async createConversation(studentId, courseId = null) {
+  async createConversation(teacherId, studentId = null, courseId = null) {
     const token = getToken();
     if (!token) throw new Error("Non authentifié");
+
+    const body = { course_id: courseId };
+    if (teacherId) body.teacher_id = teacherId;
+    if (studentId) body.student_id = studentId;
 
     const res = await fetch(`${API_URL}/messaging/conversations`, {
       method: "POST",
@@ -86,10 +106,7 @@ export const messagingService = {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        student_id: studentId,
-        course_id: courseId,
-      }),
+      body: JSON.stringify(body),
     });
 
     if (!res.ok) throw new Error("Erreur création conversation");

@@ -1,69 +1,204 @@
 import { useState, useEffect, useRef } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import {
+  HiMenu,
+  HiHome,
+  HiBookOpen,
+  HiClipboardList,
+  HiCheckCircle,
+  HiChatAlt2,
+  HiUser,
+  HiLogout,
+  HiX,
+  HiDocumentText,
+  HiAcademicCap,
   HiArrowLeft,
-  HiTrash,
+  HiDownload,
+  HiPlay,
+  HiClock,
+  HiQuestionMarkCircle,
+  HiPaperAirplane,
+  HiEye,
+  HiSparkles,
+  HiFolder,
+  HiUserCircle,
+  HiChat,
   HiUpload,
   HiLink,
-  HiDocumentText,
-  HiVideoCamera,
-  HiPhotograph,
-  HiFolder,
-  HiX,
-  HiExternalLink,
-  HiDownload,
-  HiEye,
-  HiAcademicCap,
-  HiClock,
-  HiUser,
-  HiSearch,
-  HiBell,
+  HiTrash,
+  HiUsers,
+  HiChartBar,
+  HiCalendar,
 } from "react-icons/hi";
-import { courseService } from "../../services/courseService";
 import Footer from "../../components/Footer";
-import "./TeacherCourseDetail.css";
+import AIAssistantBubble from "../../components/AIAssistantBubble";
+import NotificationDropdown from "../../components/NotificationDropdown";
+import UserAvatar from "../../components/UserAvatar";
+import { courseService } from "../../services/courseService";
+import "./TeacherDashboard.css";
 
 const API_URL = process.env.REACT_APP_API_URL?.replace('/api', '') || "http://localhost:5000";
 
-export default function TeacherCourseDetail() {
-  const { id } = useParams();
+export default function TeacherCourseDetail({ handleLogout }) {
   const navigate = useNavigate();
-  
+  const { id } = useParams();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [activeMenu, setActiveMenu] = useState("courses");
+  const [activeTab, setActiveTab] = useState("resources");
+  const [user, setUser] = useState(null);
   const [course, setCourse] = useState(null);
+  const [quizzes, setQuizzes] = useState([]);
+  const [questions, setQuestions] = useState([]);
+  const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState(null);
-  const [user, setUser] = useState(null);
   
   const [showLinkModal, setShowLinkModal] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
   const [linkTitle, setLinkTitle] = useState("");
+  const [answeringQuestionId, setAnsweringQuestionId] = useState(null);
+  const [answerText, setAnswerText] = useState("");
   
   const fileInputRef = useRef(null);
 
+  const logoutAndRedirect = () => {
+    handleLogout();
+    navigate("/login");
+  };
+
+  const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
+  const toggleProfileMenu = () => setProfileMenuOpen(!profileMenuOpen);
+
   useEffect(() => {
-    const storedUser = localStorage.getItem("user");
-    if (storedUser) {
-      try {
-        setUser(JSON.parse(storedUser));
-      } catch (err) {
-        console.error("Erreur parsing user", err);
+    const loadUserProfile = async () => {
+      const storedUser = localStorage.getItem("user");
+      if (storedUser) {
+        try {
+          setUser(JSON.parse(storedUser));
+        } catch (err) {
+          console.error("Erreur parsing user", err);
+        }
       }
-    }
-    loadCourse();
+
+      try {
+        const token = localStorage.getItem("token");
+        if (token) {
+          const response = await fetch("http://localhost:5000/api/profile/me", {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          });
+
+          if (response.ok) {
+            const profileData = await response.json();
+            setUser(prevUser => ({
+              ...prevUser,
+              ...profileData,
+              profile_image: profileData.profile_image
+            }));
+          }
+        }
+      } catch (error) {
+        console.error("Erreur chargement profil:", error);
+      }
+    };
+
+    loadUserProfile();
+  }, []);
+
+  useEffect(() => {
+    const fetchCourseDetail = async () => {
+      try {
+        const token = localStorage.getItem("token");
+        
+        // Récupérer les détails du cours
+        const courseData = await courseService.getById(id);
+        setCourse(courseData);
+
+        // Récupérer les quiz du cours
+        const quizzesResponse = await fetch(`http://localhost:5000/api/teacher/quizzes?courseId=${id}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+
+        if (quizzesResponse.ok) {
+          const quizzesData = await quizzesResponse.json();
+          setQuizzes(quizzesData.filter(q => q.course_id === parseInt(id)));
+        }
+
+        // Récupérer les questions du cours
+        const questionsResponse = await fetch(`http://localhost:5000/api/teacher/questions?courseId=${id}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+
+        if (questionsResponse.ok) {
+          const questionsData = await questionsResponse.json();
+          setQuestions(questionsData);
+        }
+
+        // Récupérer les étudiants inscrits
+        const studentsResponse = await fetch(`http://localhost:5000/api/teacher/courses/${id}/students`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+
+        if (studentsResponse.ok) {
+          const studentsData = await studentsResponse.json();
+          setStudents(studentsData);
+        }
+
+      } catch (error) {
+        console.error("Erreur:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchCourseDetail();
   }, [id]);
 
-  const loadCourse = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const data = await courseService.getById(id);
-      setCourse(data);
-    } catch (err) {
-      console.error("Erreur chargement cours:", err);
-      setError(err.message);
-    } finally {
-      setLoading(false);
+  const getInitials = () => {
+    if (!user) return "EN";
+    const firstName = user.first_name || "";
+    const lastName = user.last_name || "";
+    return `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase();
+  };
+
+  const getFullName = () => {
+    if (!user) return "Enseignant";
+    return `${user.first_name || ""} ${user.last_name || ""}`.trim();
+  };
+
+  const getEmail = () => {
+    if (!user) return "enseignant@edunova.tn";
+    return user.email || "";
+  };
+
+  const menuItems = [
+    { id: "home", label: "Accueil", icon: HiHome, path: "/enseignant" },
+    { id: "courses", label: "Mes Cours", icon: HiBookOpen, path: "/enseignant/courses" },
+    { id: "assignments", label: "Quiz", icon: HiClipboardList, path: "/enseignant/assignments" },
+    { id: "planning", label: "Sessions", icon: HiCalendar, path: "/enseignant/planning" },
+    { id: "messaging", label: "Messagerie", icon: HiChatAlt2, path: "/enseignant/messaging" },
+    { id: "statistics", label: "Statistiques", icon: HiChartBar, path: "/enseignant/statistics" },
+    { id: "resources", label: "Ressources", icon: HiDocumentText, path: "/enseignant/resources" },
+  ];
+
+  const handleMenuClick = (item) => {
+    setActiveMenu(item.id);
+    setSidebarOpen(false);
+    if (item.path) {
+      navigate(item.path);
+    }
+  };
+
+  const getContentIcon = (contentType) => {
+    switch (contentType) {
+      case "pdf":
+        return <HiDocumentText />;
+      case "video":
+        return <HiPlay />;
+      default:
+        return <HiDocumentText />;
     }
   };
 
@@ -76,7 +211,8 @@ export default function TeacherCourseDetail() {
       for (const file of files) {
         await courseService.uploadContent(id, file, file.name);
       }
-      await loadCourse();
+      const updatedCourse = await courseService.getById(id);
+      setCourse(updatedCourse);
     } catch (err) {
       alert("Erreur lors de l'upload: " + err.message);
     } finally {
@@ -96,7 +232,8 @@ export default function TeacherCourseDetail() {
       setShowLinkModal(false);
       setLinkUrl("");
       setLinkTitle("");
-      await loadCourse();
+      const updatedCourse = await courseService.getById(id);
+      setCourse(updatedCourse);
     } catch (err) {
       alert("Erreur: " + err.message);
     }
@@ -108,285 +245,1003 @@ export default function TeacherCourseDetail() {
     
     try {
       await courseService.deleteContent(id, contentId);
-      await loadCourse();
+      const updatedCourse = await courseService.getById(id);
+      setCourse(updatedCourse);
     } catch (err) {
       alert("Erreur: " + err.message);
     }
   };
 
-  const getContentIcon = (type) => {
-    switch (type) {
-      case "pdf": return <HiDocumentText />;
-      case "video": return <HiVideoCamera />;
-      case "image": return <HiPhotograph />;
-      case "link": return <HiLink />;
-      default: return <HiFolder />;
-    }
-  };
-
-  const getContentColor = (type) => {
-    switch (type) {
-      case "pdf": return "content-icon-pdf";
-      case "video": return "content-icon-video";
-      case "image": return "content-icon-image";
-      case "link": return "content-icon-link";
-      default: return "content-icon-file";
-    }
-  };
-
-  const getFileUrl = (content) => {
-    if (content.url) return content.url;
+  const handleDownload = (content) => {
     if (content.file_path) {
-      const url = `${API_URL}/uploads/${content.file_path}`;
-      return url;
+      window.location.href = `http://localhost:5000/download/${content.file_path}`;
+    } else if (content.url) {
+      window.open(content.url, "_blank");
     }
-    return null;
   };
 
-  const getYouTubeEmbedUrl = (url) => {
-    const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/;
-    const match = url.match(regExp);
-    if (match && match[2].length === 11) {
-      return `https://www.youtube.com/embed/${match[2]}`;
+  const handleViewPdfInNewTab = (content) => {
+    if (content.file_path) {
+      window.open(`http://localhost:5000/uploads/${content.file_path}`, "_blank");
     }
-    return null;
   };
 
-  const handleContentClick = (content) => {
-    const url = getFileUrl(content);
-    if (!url) return;
-    
-    // Ouvrir directement dans un nouvel onglet
-    window.open(url, '_blank');
+  const handleAnswerQuestion = async (questionId) => {
+    if (!answerText.trim()) return;
+
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch(`http://localhost:5000/api/teacher/questions/${questionId}/answer`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          answer: answerText,
+        }),
+      });
+
+      if (response.ok) {
+        const updatedQuestion = await response.json();
+        setQuestions(questions.map(q => q.id === questionId ? updatedQuestion : q));
+        setAnsweringQuestionId(null);
+        setAnswerText("");
+      }
+    } catch (error) {
+      console.error("Erreur:", error);
+    }
   };
 
-  const handleDownload = (content, e) => {
-    e.stopPropagation();
-    const url = getFileUrl(content);
-    if (!url) return;
-    
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = content.file_name || "fichier";
-    link.click();
-  };
-
-  const getInitials = () => {
-    if (!user) return "EN";
-    return `${(user.first_name || "").charAt(0)}${(user.last_name || "").charAt(0)}`.toUpperCase();
-  };
-
-  if (loading) {
-    return (
-      <div className="course-detail-wrapper">
-        <div className="course-detail-loading">
-          <div className="loading-spinner"></div>
-          <p>Chargement du cours...</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (error || !course) {
-    return (
-      <div className="course-detail-wrapper">
-        <div className="course-detail-error">
-          <HiFolder className="error-icon" />
-          <h2>Oups !</h2>
-          <p>{error || "Cours non trouvé"}</p>
-          <button onClick={() => navigate("/enseignant")} className="btn-back-error">
-            <HiArrowLeft /> Retour au dashboard
+  const renderResourcesTab = () => (
+    <div className="student-content-card">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.5rem" }}>
+        <h2 className="content-card-title">
+          Ressources du cours ({course.contents?.length || 0})
+        </h2>
+        <div style={{ display: "flex", gap: "0.5rem" }}>
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            disabled={uploading}
+            style={{
+              padding: "0.5rem 1rem",
+              background: "linear-gradient(135deg, #7c3aed 0%, #a855f7 100%)",
+              color: "white",
+              border: "none",
+              borderRadius: "0.375rem",
+              cursor: uploading ? "not-allowed" : "pointer",
+              display: "flex",
+              alignItems: "center",
+              gap: "0.5rem",
+              fontSize: "0.875rem",
+              fontWeight: "500",
+            }}
+          >
+            <HiUpload /> {uploading ? "Upload..." : "Ajouter fichier"}
           </button>
+          <button
+            onClick={() => setShowLinkModal(true)}
+            style={{
+              padding: "0.5rem 1rem",
+              background: "white",
+              color: "#7c3aed",
+              border: "2px solid #7c3aed",
+              borderRadius: "0.375rem",
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              gap: "0.5rem",
+              fontSize: "0.875rem",
+              fontWeight: "500",
+            }}
+          >
+            <HiLink /> Ajouter lien
+          </button>
+          <input ref={fileInputRef} type="file" multiple hidden onChange={handleFileUpload} />
         </div>
       </div>
-    );
-  }
 
-  const contents = course.contents || [];
-
-  return (
-    <div className="course-detail-wrapper">
-      {/* Header */}
-      <header className="course-detail-header">
-        <div className="header-container">
-          <div className="header-left">
-            <div className="logo" onClick={() => navigate("/enseignant")} style={{ cursor: "pointer" }}>
-              <div className="logo-icon"><HiAcademicCap /></div>
-              <span className="logo-text">eduNova</span>
-            </div>
-          </div>
-          
-          <div className="header-center">
-            <div className="header-breadcrumb">
-              <span onClick={() => navigate("/enseignant")} className="breadcrumb-link">Mes cours</span>
-              <span className="breadcrumb-separator">/</span>
-              <span className="breadcrumb-current">{course.title}</span>
-            </div>
-          </div>
-
-          
+      {!course.contents || course.contents.length === 0 ? (
+        <div style={{ textAlign: "center", padding: "2rem" }}>
+          <HiDocumentText style={{ fontSize: "3rem", color: "#cbd5e1", margin: "0 auto 1rem" }} />
+          <p style={{ color: "#64748b" }}>Aucune ressource disponible pour le moment</p>
         </div>
-      </header>
-
-      <main className="course-detail-main">
-        {/* Hero Section */}
-        <section className="course-hero">
-          <div className="course-hero-content">
-            <div className="course-hero-badge">
-              <HiFolder /> Cours
-            </div>
-            <h1 className="course-hero-title">{course.title}</h1>
-            <p className="course-hero-description">
-              {course.description || "Aucune description disponible pour ce cours."}
-            </p>
-            <div className="course-hero-meta">
-              <span className="meta-item">
-                <HiUser /> {course.first_name} {course.last_name}
-              </span>
-              <span className="meta-item">
-                <HiClock /> {new Date(course.createdAt).toLocaleDateString("fr-FR")}
-              </span>
-              <span className="meta-item">
-                <HiDocumentText /> {contents.length} contenu{contents.length > 1 ? 's' : ''}
-              </span>
-            </div>
-            <div className="course-hero-actions">
-              <button onClick={() => fileInputRef.current?.click()} disabled={uploading} className="btn-hero-primary">
-                <HiUpload /> {uploading ? "Upload..." : "Ajouter un fichier"}
-              </button>
-              <button onClick={() => setShowLinkModal(true)} className="btn-hero-secondary">
-                <HiLink /> Ajouter un lien
-              </button>
-              <input ref={fileInputRef} type="file" multiple hidden onChange={handleFileUpload} />
-            </div>
-          </div>
-          <div className="course-hero-visual">
-            <div className="hero-visual-circle">
-              <HiAcademicCap />
-            </div>
-          </div>
-        </section>
-
-        {/* Contents Section */}
-        <section className="course-contents-section">
-          <div className="section-header">
-            <h2>Contenus du cours</h2>
-            <span className="content-count">{contents.length} élément{contents.length > 1 ? 's' : ''}</span>
-          </div>
-
-          {contents.length === 0 ? (
-            <div className="empty-contents">
-              <div className="empty-icon">
-                <HiFolder />
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+          {course.contents.map((content) => (
+            <div
+              key={content.id}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "1rem",
+                padding: "1rem",
+                border: "1px solid #e2e8f0",
+                borderRadius: "0.5rem",
+                transition: "all 0.2s",
+              }}
+            >
+              <div
+                style={{
+                  width: "40px",
+                  height: "40px",
+                  borderRadius: "0.5rem",
+                  background: "#f1f5f9",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontSize: "1.25rem",
+                  color: "#7c3aed",
+                }}
+              >
+                {getContentIcon(content.content_type)}
               </div>
-              <h3>Aucun contenu pour le moment</h3>
-              <p>Commencez par ajouter des fichiers, vidéos ou liens pour enrichir votre cours.</p>
-              <div className="empty-actions">
-                <button onClick={() => fileInputRef.current?.click()} className="btn-primary">
-                  <HiUpload /> Ajouter un fichier
-                </button>
-                <button onClick={() => setShowLinkModal(true)} className="btn-outline">
-                  <HiLink /> Ajouter un lien
-                </button>
+
+              <div style={{ flex: 1 }}>
+                <h3 style={{ fontSize: "1rem", fontWeight: "600", marginBottom: "0.25rem" }}>
+                  {content.title}
+                </h3>
+                <p style={{ fontSize: "0.875rem", color: "#94a3b8" }}>
+                  {content.content_type === "pdf" && "Document PDF"}
+                  {content.content_type === "video" && "Vidéo"}
+                  {content.content_type === "link" && "Lien externe"}
+                  {content.content_type === "file" && "Fichier"}
+                </p>
               </div>
-            </div>
-          ) : (
-            <div className="contents-grid">
-              {contents.map((content) => (
-                <div 
-                  key={content.id} 
-                  className="content-card"
-                  onClick={() => handleContentClick(content)}
+
+              <div style={{ display: "flex", gap: "0.5rem" }}>
+                {(content.content_type === "pdf" || content.content_type === "file") && (
+                  <button
+                    onClick={() => handleViewPdfInNewTab(content)}
+                    style={{
+                      padding: "0.5rem 1rem",
+                      background: "#3b82f6",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "0.375rem",
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "0.5rem",
+                      fontSize: "0.875rem",
+                    }}
+                  >
+                    <HiEye /> Ouvrir
+                  </button>
+                )}
+                <button
+                  onClick={() => handleDownload(content)}
+                  style={{
+                    padding: "0.5rem 1rem",
+                    background: content.content_type === "video" || content.content_type === "link" ? "#3b82f6" : "#7c3aed",
+                    color: "white",
+                    border: "none",
+                    borderRadius: "0.375rem",
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "0.5rem",
+                    fontSize: "0.875rem",
+                  }}
                 >
-                  <div className={`content-card-icon ${getContentColor(content.content_type)}`}>
-                    {getContentIcon(content.content_type)}
-                  </div>
-                  <div className="content-card-body">
-                    <h3 className="content-card-title">{content.title}</h3>
-                    <p className="content-card-type">
-                      {content.content_type === 'pdf' && 'Document PDF'}
-                      {content.content_type === 'video' && 'Vidéo'}
-                      {content.content_type === 'image' && 'Image'}
-                      {content.content_type === 'link' && 'Lien externe'}
-                      {content.content_type === 'file' && 'Fichier'}
+                  {content.content_type === "video" || content.content_type === "link" ? (
+                    <>
+                      <HiPlay /> Ouvrir
+                    </>
+                  ) : (
+                    <>
+                      <HiDownload /> Télécharger
+                    </>
+                  )}
+                </button>
+                <button
+                  onClick={(e) => handleDeleteContent(content.id, e)}
+                  style={{
+                    padding: "0.5rem 1rem",
+                    background: "#ef4444",
+                    color: "white",
+                    border: "none",
+                    borderRadius: "0.375rem",
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "0.5rem",
+                    fontSize: "0.875rem",
+                  }}
+                >
+                  <HiTrash /> Supprimer
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+  const renderQuizzesTab = () => (
+    <div className="student-content-card">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.5rem" }}>
+        <h2 className="content-card-title">
+          Quiz disponibles ({quizzes.length})
+        </h2>
+        <button
+          onClick={() => navigate("/enseignant/quiz/create")}
+          style={{
+            padding: "0.5rem 1rem",
+            background: "linear-gradient(135deg, #7c3aed 0%, #a855f7 100%)",
+            color: "white",
+            border: "none",
+            borderRadius: "0.375rem",
+            cursor: "pointer",
+            display: "flex",
+            alignItems: "center",
+            gap: "0.5rem",
+            fontSize: "0.875rem",
+            fontWeight: "500",
+          }}
+        >
+          <HiClipboardList /> Créer un quiz
+        </button>
+      </div>
+
+      {quizzes.length === 0 ? (
+        <div style={{ textAlign: "center", padding: "2rem" }}>
+          <HiClipboardList style={{ fontSize: "3rem", color: "#cbd5e1", margin: "0 auto 1rem" }} />
+          <p style={{ color: "#64748b" }}>Aucun quiz créé pour ce cours</p>
+        </div>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+          {quizzes.map((quiz) => (
+            <div
+              key={quiz.id}
+              style={{
+                padding: "1.5rem",
+                border: "1px solid #e2e8f0",
+                borderRadius: "0.5rem",
+                cursor: "pointer",
+                transition: "all 0.2s",
+              }}
+              onClick={() => navigate(`/enseignant/quiz/${quiz.id}`)}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.borderColor = "#7c3aed";
+                e.currentTarget.style.boxShadow = "0 4px 12px rgba(124, 58, 237, 0.1)";
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.borderColor = "#e2e8f0";
+                e.currentTarget.style.boxShadow = "none";
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start" }}>
+                <div style={{ flex: 1 }}>
+                  <h3 style={{ fontSize: "1.1rem", fontWeight: "600", marginBottom: "0.5rem" }}>
+                    {quiz.title}
+                  </h3>
+                  {quiz.description && (
+                    <p style={{ color: "#64748b", fontSize: "0.9rem", marginBottom: "0.75rem" }}>
+                      {quiz.description}
                     </p>
-                    <p className="content-card-date">
-                      {new Date(content.created_at).toLocaleDateString("fr-FR")}
-                    </p>
-                  </div>
-                  <div className="content-card-actions">
-                    <button 
-                      onClick={(e) => { e.stopPropagation(); handleContentClick(content); }} 
-                      className="action-btn action-view" 
-                      title="Ouvrir"
-                    >
-                      <HiEye />
-                    </button>
-                    {content.file_path && (
-                      <button 
-                        onClick={(e) => handleDownload(content, e)}
-                        className="action-btn action-download" 
-                        title="Télécharger"
-                      >
-                        <HiDownload />
-                      </button>
+                  )}
+                  <div style={{ display: "flex", gap: "1rem", fontSize: "0.875rem", color: "#94a3b8" }}>
+                    {quiz.due_date && (
+                      <span style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}>
+                        <HiClock /> Date limite: {new Date(quiz.due_date).toLocaleDateString()}
+                      </span>
                     )}
-                    <button 
-                      onClick={(e) => handleDeleteContent(content.id, e)} 
-                      className="action-btn action-delete" 
-                      title="Supprimer"
-                    >
-                      <HiTrash />
-                    </button>
-                  </div>
-                  <div className="content-card-overlay">
-                    <span>Cliquez pour ouvrir</span>
+                    {quiz.total_points && (
+                      <span>{quiz.total_points} points</span>
+                    )}
+                    <span>{quiz.submissions_count || 0} soumissions</span>
                   </div>
                 </div>
-              ))}
+                <div>
+                  <span
+                    style={{
+                      padding: "0.5rem 1rem",
+                      background: "#7c3aed",
+                      color: "white",
+                      borderRadius: "0.375rem",
+                      fontSize: "0.875rem",
+                    }}
+                  >
+                    Voir les résultats
+                  </span>
+                </div>
+              </div>
             </div>
-          )}
-        </section>
-      </main>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 
-      {/* Modal Ajout Lien */}
+  const renderQuestionsTab = () => (
+    <div className="student-content-card">
+      <h2 className="content-card-title">
+        Questions des étudiants
+      </h2>
+
+      {questions.length === 0 ? (
+        <div style={{ textAlign: "center", padding: "2rem" }}>
+          <HiQuestionMarkCircle style={{ fontSize: "3rem", color: "#cbd5e1", margin: "0 auto 1rem" }} />
+          <p style={{ color: "#64748b" }}>Aucune question posée pour le moment</p>
+        </div>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+          {questions.map((question) => (
+            <div
+              key={question.id}
+              style={{
+                padding: "1.5rem",
+                border: "1px solid #e2e8f0",
+                borderRadius: "0.5rem",
+                background: question.answer ? "#f0fdf4" : "white",
+              }}
+            >
+              <div style={{ marginBottom: "1rem" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
+                  <HiQuestionMarkCircle style={{ color: "#7c3aed", fontSize: "1.25rem" }} />
+                  <span style={{ fontWeight: "600", color: "#1e293b" }}>
+                    {question.student_first_name} {question.student_last_name}
+                  </span>
+                  <span style={{ fontSize: "0.875rem", color: "#94a3b8" }}>
+                    {new Date(question.created_at).toLocaleDateString()}
+                  </span>
+                </div>
+                <p style={{ color: "#475569", lineHeight: "1.6", marginLeft: "2rem" }}>
+                  {question.question_text}
+                </p>
+              </div>
+
+              {question.answer ? (
+                <div
+                  style={{
+                    marginLeft: "2rem",
+                    paddingLeft: "1rem",
+                    borderLeft: "3px solid #10b981",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
+                    <span style={{ fontWeight: "600", color: "#059669" }}>
+                      Votre réponse
+                    </span>
+                    <span style={{ fontSize: "0.875rem", color: "#94a3b8" }}>
+                      {new Date(question.answered_at).toLocaleDateString()}
+                    </span>
+                  </div>
+                  <p style={{ color: "#475569", lineHeight: "1.6" }}>
+                    {question.answer}
+                  </p>
+                </div>
+              ) : answeringQuestionId === question.id ? (
+                <div style={{ marginLeft: "2rem", marginTop: "1rem" }}>
+                  <textarea
+                    value={answerText}
+                    onChange={(e) => setAnswerText(e.target.value)}
+                    placeholder="Écrivez votre réponse ici..."
+                    style={{
+                      width: "100%",
+                      minHeight: "100px",
+                      padding: "0.75rem",
+                      border: "1px solid #e2e8f0",
+                      borderRadius: "0.375rem",
+                      fontSize: "0.95rem",
+                      resize: "vertical",
+                      marginBottom: "0.75rem",
+                    }}
+                  />
+                  <div style={{ display: "flex", gap: "0.5rem" }}>
+                    <button
+                      onClick={() => handleAnswerQuestion(question.id)}
+                      disabled={!answerText.trim()}
+                      style={{
+                        padding: "0.5rem 1.5rem",
+                        background: answerText.trim() ? "#10b981" : "#cbd5e1",
+                        color: "white",
+                        border: "none",
+                        borderRadius: "0.375rem",
+                        cursor: answerText.trim() ? "pointer" : "not-allowed",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "0.5rem",
+                        fontSize: "0.95rem",
+                      }}
+                    >
+                      <HiPaperAirplane /> Envoyer la réponse
+                    </button>
+                    <button
+                      onClick={() => {
+                        setAnsweringQuestionId(null);
+                        setAnswerText("");
+                      }}
+                      style={{
+                        padding: "0.5rem 1.5rem",
+                        background: "white",
+                        color: "#64748b",
+                        border: "1px solid #e2e8f0",
+                        borderRadius: "0.375rem",
+                        cursor: "pointer",
+                        fontSize: "0.95rem",
+                      }}
+                    >
+                      Annuler
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div style={{ marginLeft: "2rem", marginTop: "1rem" }}>
+                  <button
+                    onClick={() => setAnsweringQuestionId(question.id)}
+                    style={{
+                      padding: "0.5rem 1.5rem",
+                      background: "#7c3aed",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "0.375rem",
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "0.5rem",
+                      fontSize: "0.95rem",
+                    }}
+                  >
+                    <HiChat /> Répondre
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+  const renderStudentsTab = () => (
+    <div className="student-content-card">
+      <h2 className="content-card-title">
+        Étudiants inscrits ({students.length})
+      </h2>
+
+      {students.length === 0 ? (
+        <div style={{ textAlign: "center", padding: "2rem" }}>
+          <HiUsers style={{ fontSize: "3rem", color: "#cbd5e1", margin: "0 auto 1rem" }} />
+          <p style={{ color: "#64748b" }}>Aucun étudiant inscrit pour le moment</p>
+        </div>
+      ) : (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))", gap: "1rem" }}>
+          {students.map((student) => (
+            <div
+              key={student.id}
+              style={{
+                padding: "1rem",
+                border: "1px solid #e2e8f0",
+                borderRadius: "0.5rem",
+                display: "flex",
+                alignItems: "center",
+                gap: "1rem",
+                transition: "all 0.2s",
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.borderColor = "#7c3aed";
+                e.currentTarget.style.boxShadow = "0 4px 12px rgba(124, 58, 237, 0.1)";
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.borderColor = "#e2e8f0";
+                e.currentTarget.style.boxShadow = "none";
+              }}
+            >
+              <UserAvatar
+                firstName={student.first_name}
+                lastName={student.last_name}
+                profileImage={student.profile_image}
+                size={48}
+              />
+              <div style={{ flex: 1 }}>
+                <h3 style={{ fontSize: "0.95rem", fontWeight: "600", marginBottom: "0.25rem" }}>
+                  {student.first_name} {student.last_name}
+                </h3>
+                <p style={{ fontSize: "0.8rem", color: "#94a3b8" }}>
+                  {student.email}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <div className={`teacher-dashboard-wrapper ${sidebarOpen ? "sidebar-active" : ""}`}>
+      {sidebarOpen && <div className="sidebar-overlay" onClick={() => setSidebarOpen(false)}></div>}
+
+      <aside className={`sidebar-drawer ${sidebarOpen ? "sidebar-open" : ""}`}>
+        <div className="sidebar-header">
+          <div className="logo">
+            <div className="edunova-icon">
+              <HiAcademicCap />
+            </div>
+            <span className="edunova-text">eduNova</span>
+          </div>
+          <button className="sidebar-close-btn" onClick={toggleSidebar}>
+            <HiX />
+          </button>
+        </div>
+
+        <nav className="sidebar-nav">
+          {menuItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                className={`sidebar-nav-item ${activeMenu === item.id ? "active" : ""}`}
+                onClick={() => handleMenuClick(item)}
+              >
+                <Icon className="sidebar-nav-icon" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="sidebar-quick-actions">
+          <div className="sidebar-section-title">Actions rapides</div>
+          <button className="sidebar-nav-item" onClick={() => { setSidebarOpen(false); navigate("/enseignant/quiz/create"); }}>
+            <HiClipboardList className="sidebar-nav-icon" />
+            <span>Créer un quiz</span>
+          </button>
+          <button className="sidebar-nav-item" onClick={() => { setSidebarOpen(false); navigate("/enseignant/resources"); }}>
+            <HiDocumentText className="sidebar-nav-icon" />
+            <span>Ressources</span>
+          </button>
+        </div>
+
+        <div className="sidebar-footer">
+          <button className="sidebar-nav-item logout-item" onClick={logoutAndRedirect}>
+            <HiLogout className="sidebar-nav-icon" />
+            <span>Déconnexion</span>
+          </button>
+        </div>
+      </aside>
+
+      <div className="main-content-wrapper">
+        <header className="student-header">
+          <div className="header-content">
+            <div className="header-left">
+              <button className="menu-toggle-btn" onClick={toggleSidebar}>
+                <HiMenu />
+              </button>
+              <div className="logo">
+                <div className="edunova-icon">
+                  <HiAcademicCap />
+                </div>
+                <span className="edunova-text">eduNova</span>
+              </div>
+            </div>
+
+            <div className="header-actions">
+              <NotificationDropdown />
+
+              <div className="header-user-menu">
+                <UserAvatar
+                  firstName={user?.first_name}
+                  lastName={user?.last_name}
+                  profileImage={user?.profile_image}
+                  size={40}
+                  className="header-user-avatar"
+                  onClick={toggleProfileMenu}
+                />
+
+                {profileMenuOpen && (
+                  <div className="header-profile-dropdown">
+                    <div className="profile-dropdown-header">
+                      <UserAvatar
+                        firstName={user?.first_name}
+                        lastName={user?.last_name}
+                        profileImage={user?.profile_image}
+                        size={48}
+                        className="profile-dropdown-avatar"
+                      />
+                      <div>
+                        <p className="profile-dropdown-name">{getFullName()}</p>
+                        <p className="profile-dropdown-email">{getEmail()}</p>
+                      </div>
+                    </div>
+                    <div className="profile-dropdown-divider"></div>
+                    <button className="profile-dropdown-item" onClick={() => navigate("/profile/teacher")}>
+                      <HiUser /> Mon Profil
+                    </button>
+                    <div className="profile-dropdown-divider"></div>
+                    <button className="profile-dropdown-item logout-item" onClick={logoutAndRedirect}>
+                      <HiLogout /> Déconnexion
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <main className="student-main-content">
+          <div className="student-container">
+            <button
+              onClick={() => navigate("/enseignant/courses")}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "0.5rem",
+                padding: "0.6rem 1.25rem",
+                background: "white",
+                border: "2px solid #e2e8f0",
+                borderRadius: "10px",
+                cursor: "pointer",
+                marginBottom: "1.5rem",
+                fontSize: "0.95rem",
+                color: "#64748b",
+                fontWeight: "500",
+                transition: "all 0.2s",
+                boxShadow: "0 1px 3px rgba(0,0,0,0.05)"
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.borderColor = "#7c3aed";
+                e.currentTarget.style.color = "#7c3aed";
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.borderColor = "#e2e8f0";
+                e.currentTarget.style.color = "#64748b";
+              }}
+            >
+              <HiArrowLeft /> Retour aux cours
+            </button>
+
+            {loading ? (
+              <div style={{ textAlign: "center", padding: "3rem" }}>
+                <div style={{
+                  width: "60px",
+                  height: "60px",
+                  borderRadius: "50%",
+                  border: "4px solid #e2e8f0",
+                  borderTopColor: "#7c3aed",
+                  animation: "spin 1s linear infinite",
+                  margin: "0 auto 1rem"
+                }} />
+                <p style={{ color: "#64748b" }}>Chargement du cours...</p>
+              </div>
+            ) : !course ? (
+              <div style={{ textAlign: "center", padding: "3rem" }}>
+                <HiBookOpen style={{ fontSize: "4rem", color: "#cbd5e1", marginBottom: "1rem" }} />
+                <p style={{ color: "#64748b", fontSize: "1.1rem" }}>Cours non trouvé</p>
+              </div>
+            ) : (
+              <>
+                <div className="page-header" style={{ marginBottom: "1.5rem" }}>
+                  <div className="page-header-left">
+                    <h1 className="page-main-title" style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+                      <HiBookOpen style={{ color: "#7c3aed" }} />
+                      {course.title}
+                    </h1>
+                    <p className="page-main-subtitle" style={{ color: "#64748b", marginTop: "0.25rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                      <HiUserCircle style={{ color: "#94a3b8" }} />
+                      Créé par <strong style={{ color: "#1e293b" }}>vous</strong>
+                    </p>
+                  </div>
+                </div>
+
+                <div style={{ 
+                  display: "grid", 
+                  gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", 
+                  gap: "1rem", 
+                  marginBottom: "1.5rem" 
+                }}>
+                  <div className="student-content-card" style={{ 
+                    display: "flex", 
+                    alignItems: "center", 
+                    gap: "1rem", 
+                    padding: "1rem 1.5rem" 
+                  }}>
+                    <div style={{ 
+                      background: "linear-gradient(135deg, #7c3aed 0%, #a855f7 100%)", 
+                      borderRadius: "12px", 
+                      padding: "0.75rem",
+                      color: "white"
+                    }}>
+                      <HiFolder size={24} />
+                    </div>
+                    <div>
+                      <span style={{ fontSize: "0.875rem", color: "#64748b" }}>Ressources</span>
+                      <p style={{ fontSize: "1.5rem", fontWeight: "700", color: "#1e293b" }}>{course.contents?.length || 0}</p>
+                    </div>
+                  </div>
+                  <div className="student-content-card" style={{ 
+                    display: "flex", 
+                    alignItems: "center", 
+                    gap: "1rem", 
+                    padding: "1rem 1.5rem" 
+                  }}>
+                    <div style={{ 
+                      background: "linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%)", 
+                      borderRadius: "12px", 
+                      padding: "0.75rem",
+                      color: "white"
+                    }}>
+                      <HiClipboardList size={24} />
+                    </div>
+                    <div>
+                      <span style={{ fontSize: "0.875rem", color: "#64748b" }}>Quiz</span>
+                      <p style={{ fontSize: "1.5rem", fontWeight: "700", color: "#1e293b" }}>{quizzes.length}</p>
+                    </div>
+                  </div>
+                  <div className="student-content-card" style={{ 
+                    display: "flex", 
+                    alignItems: "center", 
+                    gap: "1rem", 
+                    padding: "1rem 1.5rem" 
+                  }}>
+                    <div style={{ 
+                      background: "linear-gradient(135deg, #10b981 0%, #34d399 100%)", 
+                      borderRadius: "12px", 
+                      padding: "0.75rem",
+                      color: "white"
+                    }}>
+                      <HiChat size={24} />
+                    </div>
+                    <div>
+                      <span style={{ fontSize: "0.875rem", color: "#64748b" }}>Questions</span>
+                      <p style={{ fontSize: "1.5rem", fontWeight: "700", color: "#1e293b" }}>{questions.length}</p>
+                    </div>
+                  </div>
+                  <div className="student-content-card" style={{ 
+                    display: "flex", 
+                    alignItems: "center", 
+                    gap: "1rem", 
+                    padding: "1rem 1.5rem" 
+                  }}>
+                    <div style={{ 
+                      background: "linear-gradient(135deg, #3b82f6 0%, #60a5fa 100%)", 
+                      borderRadius: "12px", 
+                      padding: "0.75rem",
+                      color: "white"
+                    }}>
+                      <HiUsers size={24} />
+                    </div>
+                    <div>
+                      <span style={{ fontSize: "0.875rem", color: "#64748b" }}>Étudiants</span>
+                      <p style={{ fontSize: "1.5rem", fontWeight: "700", color: "#1e293b" }}>{students.length}</p>
+                    </div>
+                  </div>
+                </div>
+
+                {course.description && (
+                  <div className="student-content-card" style={{ marginBottom: "1.5rem" }}>
+                    <h2 className="content-card-title" style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                      📝 Description du cours
+                    </h2>
+                    <p style={{ color: "#64748b", lineHeight: "1.7" }}>{course.description}</p>
+                  </div>
+                )}
+
+                <div style={{ 
+                  display: "flex", 
+                  gap: "0.75rem", 
+                  marginBottom: "1.5rem",
+                  background: "#f1f5f9",
+                  padding: "0.5rem",
+                  borderRadius: "12px",
+                  width: "fit-content"
+                }}>
+                  <button
+                    onClick={() => setActiveTab("resources")}
+                    style={{
+                      padding: "0.75rem 1.5rem",
+                      background: activeTab === "resources" ? "white" : "transparent",
+                      color: activeTab === "resources" ? "#7c3aed" : "#64748b",
+                      border: "none",
+                      cursor: "pointer",
+                      fontSize: "0.95rem",
+                      fontWeight: "600",
+                      transition: "all 0.2s",
+                      borderRadius: "8px",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "0.5rem",
+                      boxShadow: activeTab === "resources" ? "0 2px 8px rgba(0,0,0,0.1)" : "none"
+                    }}
+                  >
+                    <HiDocumentText />
+                    Ressources ({course.contents?.length || 0})
+                  </button>
+                  <button
+                    onClick={() => setActiveTab("quizzes")}
+                    style={{
+                      padding: "0.75rem 1.5rem",
+                      background: activeTab === "quizzes" ? "white" : "transparent",
+                      color: activeTab === "quizzes" ? "#7c3aed" : "#64748b",
+                      border: "none",
+                      cursor: "pointer",
+                      fontSize: "0.95rem",
+                      fontWeight: "600",
+                      transition: "all 0.2s",
+                      borderRadius: "8px",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "0.5rem",
+                      boxShadow: activeTab === "quizzes" ? "0 2px 8px rgba(0,0,0,0.1)" : "none"
+                    }}
+                  >
+                    <HiClipboardList />
+                    Quiz ({quizzes.length})
+                  </button>
+                  <button
+                    onClick={() => setActiveTab("questions")}
+                    style={{
+                      padding: "0.75rem 1.5rem",
+                      background: activeTab === "questions" ? "white" : "transparent",
+                      color: activeTab === "questions" ? "#7c3aed" : "#64748b",
+                      border: "none",
+                      cursor: "pointer",
+                      fontSize: "0.95rem",
+                      fontWeight: "600",
+                      transition: "all 0.2s",
+                      borderRadius: "8px",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "0.5rem",
+                      boxShadow: activeTab === "questions" ? "0 2px 8px rgba(0,0,0,0.1)" : "none"
+                    }}
+                  >
+                    <HiQuestionMarkCircle />
+                    Questions ({questions.length})
+                  </button>
+                  <button
+                    onClick={() => setActiveTab("students")}
+                    style={{
+                      padding: "0.75rem 1.5rem",
+                      background: activeTab === "students" ? "white" : "transparent",
+                      color: activeTab === "students" ? "#7c3aed" : "#64748b",
+                      border: "none",
+                      cursor: "pointer",
+                      fontSize: "0.95rem",
+                      fontWeight: "600",
+                      transition: "all 0.2s",
+                      borderRadius: "8px",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "0.5rem",
+                      boxShadow: activeTab === "students" ? "0 2px 8px rgba(0,0,0,0.1)" : "none"
+                    }}
+                  >
+                    <HiUsers />
+                    Étudiants ({students.length})
+                  </button>
+                </div>
+
+                {activeTab === "resources" && renderResourcesTab()}
+                {activeTab === "quizzes" && renderQuizzesTab()}
+                {activeTab === "questions" && renderQuestionsTab()}
+                {activeTab === "students" && renderStudentsTab()}
+              </>
+            )}
+          </div>
+        </main>
+
+        <Footer />
+      </div>
+      
+      <AIAssistantBubble />
+
       {showLinkModal && (
-        <div className="modal-overlay" onClick={() => setShowLinkModal(false)}>
-          <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2><HiLink /> Ajouter un lien</h2>
-              <button onClick={() => setShowLinkModal(false)} className="modal-close"><HiX /></button>
+        <div 
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            background: "rgba(0, 0, 0, 0.5)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 1000,
+          }}
+          onClick={() => setShowLinkModal(false)}
+        >
+          <div 
+            style={{
+              background: "white",
+              borderRadius: "12px",
+              padding: "2rem",
+              maxWidth: "500px",
+              width: "90%",
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.5rem" }}>
+              <h2 style={{ fontSize: "1.5rem", fontWeight: "700", display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                <HiLink style={{ color: "#7c3aed" }} /> Ajouter un lien
+              </h2>
+              <button 
+                onClick={() => setShowLinkModal(false)}
+                style={{
+                  background: "none",
+                  border: "none",
+                  fontSize: "1.5rem",
+                  cursor: "pointer",
+                  color: "#94a3b8",
+                }}
+              >
+                <HiX />
+              </button>
             </div>
-            <div className="modal-body">
-              <div className="form-group">
-                <label>URL *</label>
-                <input
-                  type="url"
-                  value={linkUrl}
-                  onChange={(e) => setLinkUrl(e.target.value)}
-                  placeholder="https://youtube.com/watch?v=..."
-                />
-              </div>
-              <div className="form-group">
-                <label>Titre (optionnel)</label>
-                <input
-                  type="text"
-                  value={linkTitle}
-                  onChange={(e) => setLinkTitle(e.target.value)}
-                  placeholder="Ex: Introduction au cours"
-                />
-              </div>
+            <div style={{ marginBottom: "1rem" }}>
+              <label style={{ display: "block", marginBottom: "0.5rem", fontWeight: "500", color: "#475569" }}>
+                URL *
+              </label>
+              <input
+                type="url"
+                value={linkUrl}
+                onChange={(e) => setLinkUrl(e.target.value)}
+                placeholder="https://youtube.com/watch?v=..."
+                style={{
+                  width: "100%",
+                  padding: "0.75rem",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: "0.375rem",
+                  fontSize: "0.95rem",
+                }}
+              />
             </div>
-            <div className="modal-footer">
-              <button onClick={() => setShowLinkModal(false)} className="btn-cancel">Annuler</button>
-              <button onClick={handleAddLink} className="btn-confirm">Ajouter</button>
+            <div style={{ marginBottom: "1.5rem" }}>
+              <label style={{ display: "block", marginBottom: "0.5rem", fontWeight: "500", color: "#475569" }}>
+                Titre (optionnel)
+              </label>
+              <input
+                type="text"
+                value={linkTitle}
+                onChange={(e) => setLinkTitle(e.target.value)}
+                placeholder="Ex: Introduction au cours"
+                style={{
+                  width: "100%",
+                  padding: "0.75rem",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: "0.375rem",
+                  fontSize: "0.95rem",
+                }}
+              />
+            </div>
+            <div style={{ display: "flex", gap: "0.5rem", justifyContent: "flex-end" }}>
+              <button 
+                onClick={() => setShowLinkModal(false)}
+                style={{
+                  padding: "0.75rem 1.5rem",
+                  background: "white",
+                  color: "#64748b",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: "0.375rem",
+                  cursor: "pointer",
+                  fontSize: "0.95rem",
+                }}
+              >
+                Annuler
+              </button>
+              <button 
+                onClick={handleAddLink}
+                style={{
+                  padding: "0.75rem 1.5rem",
+                  background: "linear-gradient(135deg, #7c3aed 0%, #a855f7 100%)",
+                  color: "white",
+                  border: "none",
+                  borderRadius: "0.375rem",
+                  cursor: "pointer",
+                  fontSize: "0.95rem",
+                  fontWeight: "500",
+                }}
+              >
+                Ajouter
+              </button>
             </div>
           </div>
         </div>
       )}
-      
-      {/* FOOTER */}
-      <Footer />
     </div>
   );
 }

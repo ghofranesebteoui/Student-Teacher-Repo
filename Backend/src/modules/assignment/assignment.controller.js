@@ -1,4 +1,7 @@
 const { pool } = require("../../config/db");
+const {
+  createNotification,
+} = require("../notifications/notifications.service");
 
 // Récupérer tous les quiz de l'enseignant
 exports.getTeacherAssignments = async (req, res) => {
@@ -109,6 +112,29 @@ exports.createAssignment = async (req, res) => {
       "SELECT * FROM assignments WHERE id = ?",
       [assignmentId]
     );
+
+    // Notifier les étudiants inscrits au cours
+    const [students] = await pool.query(
+      `SELECT ce.student_id FROM course_enrollments ce 
+       WHERE ce.course_id = ? AND ce.status = 'active'`,
+      [course_id]
+    );
+
+    const [courseInfo] = await pool.query(
+      "SELECT title FROM courses WHERE id = ?",
+      [course_id]
+    );
+    const courseName = courseInfo[0]?.title || "Cours";
+
+    for (const student of students) {
+      await createNotification(
+        student.student_id,
+        "info",
+        "Nouveau quiz disponible",
+        `Un nouveau quiz "${title}" a été ajouté au cours "${courseName}"`,
+        "quiz"
+      );
+    }
 
     res.status(201).json(newAssignment[0]);
   } catch (err) {

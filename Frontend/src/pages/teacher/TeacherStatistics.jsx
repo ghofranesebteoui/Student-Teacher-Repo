@@ -6,6 +6,7 @@ import {
   HiBookOpen,
   HiClipboardList,
   HiCalendar,
+  HiCheckCircle,
   HiChatAlt2,
   HiBell,
   HiUser,
@@ -17,9 +18,12 @@ import {
   HiFolder,
   HiQuestionMarkCircle,
   HiClock,
+  HiPlus,
 } from "react-icons/hi";
 import { dashboardService } from "../../services/dashboardService";
 import Footer from "../../components/Footer";
+import NotificationDropdown from "../../components/NotificationDropdown";
+import UserAvatar from "../../components/UserAvatar";
 import "./TeacherDashboard.css";
 import "./TeacherStatistics.css";
 
@@ -33,14 +37,40 @@ export default function TeacherStatistics({ handleLogout = () => {} }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const storedUser = localStorage.getItem("user");
-    if (storedUser) {
-      try {
-        setUser(JSON.parse(storedUser));
-      } catch (err) {
-        console.error("Erreur parsing user", err);
+    const loadUserProfile = async () => {
+      const storedUser = localStorage.getItem("user");
+      if (storedUser) {
+        try {
+          setUser(JSON.parse(storedUser));
+        } catch (err) {
+          console.error("Erreur parsing user", err);
+        }
       }
-    }
+
+      try {
+        const token = localStorage.getItem("token");
+        if (token) {
+          const response = await fetch("http://localhost:5000/api/profile/me", {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          });
+
+          if (response.ok) {
+            const profileData = await response.json();
+            setUser(prevUser => ({
+              ...prevUser,
+              ...profileData,
+              profile_image: profileData.profile_image
+            }));
+          }
+        }
+      } catch (error) {
+        console.error("Erreur chargement profil:", error);
+      }
+    };
+
+    loadUserProfile();
 
     const fetchStats = async () => {
       try {
@@ -55,6 +85,7 @@ export default function TeacherStatistics({ handleLogout = () => {} }) {
     };
 
     fetchStats();
+  
   }, []);
 
   useEffect(() => {
@@ -89,13 +120,13 @@ export default function TeacherStatistics({ handleLogout = () => {} }) {
   const getEmail = () => user?.email || "enseignant@edunova.tn";
 
   const teacherMenuItems = [
-    { id: "home", label: "Accueil", icon: HiHome },
-    { id: "courses", label: "Mes Cours", icon: HiBookOpen },
-    { id: "assignments", label: "Quiz", icon: HiClipboardList },
-    { id: "calendar", label: "Planning", icon: HiCalendar },
-    { id: "messaging", label: "Messagerie", icon: HiChatAlt2 },
-    { id: "statistics", label: "Statistiques", icon: HiChartBar },
-    { id: "resources", label: "Ressources", icon: HiDocumentText },
+    { id: "home", label: "Accueil", icon: HiHome, path: "/enseignant/dashboard" },
+    { id: "courses", label: "Mes Cours", icon: HiBookOpen, path: "/enseignant/courses" },
+    { id: "assignments", label: "Quiz", icon: HiClipboardList, path: "/enseignant/assignments" },
+    { id: "planning", label: "Sessions", icon: HiCalendar, path: "/enseignant/planning" },
+    { id: "messaging", label: "Messagerie", icon: HiChatAlt2, path: "/enseignant/messaging" },
+    { id: "statistics", label: "Statistiques", icon: HiChartBar, path: "/enseignant/statistics" },
+    { id: "resources", label: "Ressources", icon: HiDocumentText, path: "/enseignant/resources" },
   ];
 
   return (
@@ -125,10 +156,10 @@ export default function TeacherStatistics({ handleLogout = () => {} }) {
                   if (item.id === "home") {
                     navigate("/enseignant/dashboard");
                   } else if (item.id === "courses") {
-                    navigate("/courses");
+                    navigate("/enseignant/courses");
                   } else if (item.id === "assignments") {
                     navigate("/enseignant/assignments");
-                  } else if (item.id === "calendar") {
+                  } else if (item.id === "planning") {
                     navigate("/enseignant/planning");
                   } else if (item.id === "messaging") {
                     navigate("/enseignant/messaging");
@@ -145,6 +176,26 @@ export default function TeacherStatistics({ handleLogout = () => {} }) {
             );
           })}
         </nav>
+
+        <div className="sidebar-quick-actions">
+          <div className="sidebar-section-title">Actions rapides</div>
+          <button className="sidebar-nav-item" onClick={() => navigate("/enseignant/courses")}>
+            <HiPlus className="sidebar-nav-icon" />
+            <span>Créer un cours</span>
+          </button>
+          <button className="sidebar-nav-item" onClick={() => navigate("/enseignant/planning")}>
+            <HiCalendar className="sidebar-nav-icon" />
+            <span>Planifier une session</span>
+          </button>
+          <button className="sidebar-nav-item" onClick={() => navigate("/enseignant/resources")}>
+            <HiDocumentText className="sidebar-nav-icon" />
+            <span>Voir les ressources</span>
+          </button>
+          <button className="sidebar-nav-item" onClick={() => navigate("/enseignant/statistics")}>
+            <HiChartBar className="sidebar-nav-icon" />
+            <span>Voir les statistiques</span>
+          </button>
+        </div>
 
         <div className="sidebar-footer">
           <button className="sidebar-nav-item logout-item" onClick={logoutAndRedirect}>
@@ -167,18 +218,26 @@ export default function TeacherStatistics({ handleLogout = () => {} }) {
             </div>
           </div>
           <div className="header-actions">
-            <button className="header-icon-btn header-notification-btn">
-              <HiBell />
-            </button>
+            <NotificationDropdown />
             <div className="header-user-menu">
-              <div className="header-user-avatar" onClick={toggleProfileMenu}>
-                <HiUser className="avatar-icon" />
-                <span className="avatar-initials">{getInitials()}</span>
-              </div>
+              <UserAvatar
+                  firstName={user?.first_name}
+                  lastName={user?.last_name}
+                  profileImage={user?.profile_image}
+                  size={40}
+                  className="header-user-avatar"
+                  onClick={toggleProfileMenu}
+                />
               {profileMenuOpen && (
                 <div className="header-profile-dropdown">
                   <div className="profile-dropdown-header">
-                    <div className="profile-dropdown-avatar">{getInitials()}</div>
+                    <UserAvatar
+                        firstName={user?.first_name}
+                        lastName={user?.last_name}
+                        profileImage={user?.profile_image}
+                        size={48}
+                        className="profile-dropdown-avatar"
+                      />
                     <div>
                       <p className="profile-dropdown-name">{getFullName()}</p>
                       <p className="profile-dropdown-email">{getEmail()}</p>
@@ -202,14 +261,17 @@ export default function TeacherStatistics({ handleLogout = () => {} }) {
       {/* MAIN CONTENT */}
       <main className="student-main-content">
         <div className="student-container">
-          <div className="page-header">
-            <h1 className="page-main-title">
-              <HiChartBar className="page-title-icon" />
-              Statistiques et Performance
-            </h1>
-            <p className="page-main-subtitle">
-              Vue d'ensemble détaillée de votre activité d'enseignement
-            </p>
+          {/* Page Header amélioré */}
+          <div className="page-header" style={{ marginBottom: "2rem" }}>
+            <div>
+              <h1 className="page-main-title" style={{ display: "flex", alignItems: "center", gap: "0.75rem", marginBottom: "0.5rem" }}>
+                <HiChartBar style={{ color: "#7c3aed", fontSize: "2rem" }} />
+                Statistiques et Performance
+              </h1>
+              <p className="page-main-subtitle" style={{ color: "#64748b", fontSize: "1rem" }}>
+                Vue d'ensemble détaillée de votre activité d'enseignement
+              </p>
+            </div>
           </div>
 
           {loading ? (
@@ -219,39 +281,86 @@ export default function TeacherStatistics({ handleLogout = () => {} }) {
             </div>
           ) : (
             <>
-              {/* STATISTIQUES PRINCIPALES */}
-              <div className="student-stats-grid">
-                <div className="student-stat-card">
-                  <div className="stat-card-header">
-                    <span className="stat-card-label">Cours créés</span>
-                    <HiFolder className="stat-card-icon" />
+              {/* STATISTIQUES PRINCIPALES avec design amélioré */}
+              <div className="student-stats-grid" style={{ marginBottom: "2rem" }}>
+                <div className="student-stat-card stat-card-animated" style={{ 
+                  background: "linear-gradient(135deg, #f3e8ff 0%, #e9d5ff 100%)",
+                  border: "1px solid #e9d5ff",
+                  padding: "1.5rem"
+                }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "1rem", marginBottom: "0.75rem" }}>
+                    <div className="stat-card-icon-wrapper courses" style={{ flexShrink: 0 }}>
+                      <HiFolder className="stat-card-icon" />
+                    </div>
+                    <span className="stat-card-value" style={{ fontSize: "2rem", fontWeight: "700", color: "#7c3aed", lineHeight: 1 }}>{stats.totalCourses || 0}</span>
+                    <span className="stat-card-label" style={{ fontSize: "1rem", fontWeight: "600", color: "#1f2937" }}>Cours créés</span>
                   </div>
-                  <div className="stat-card-value">{stats.totalCourses || 0}</div>
-                  <div className="stat-card-info">Tous actifs</div>
+                  <div className="stat-card-detail" style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", marginLeft: "calc(35px + 1rem)", gap: "0.25rem" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}>
+                      <HiCheckCircle className="detail-icon" />
+                      <span>Tous actifs</span>
+                    </div>
+                  </div>
                 </div>
-                <div className="student-stat-card">
-                  <div className="stat-card-header">
-                    <span className="stat-card-label">Étudiants</span>
-                    <HiUser className="stat-card-icon" />
+
+                <div className="student-stat-card stat-card-animated" style={{ 
+                  background: "linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%)",
+                  border: "1px solid #bfdbfe",
+                  padding: "1.5rem"
+                }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "1rem", marginBottom: "0.75rem" }}>
+                    <div className="stat-card-icon-wrapper students" style={{ flexShrink: 0 }}>
+                      <HiUser className="stat-card-icon" />
+                    </div>
+                    <span className="stat-card-value" style={{ fontSize: "2rem", fontWeight: "700", color: "#2563eb", lineHeight: 1 }}>{stats.totalStudents || 0}</span>
+                    <span className="stat-card-label" style={{ fontSize: "1rem", fontWeight: "600", color: "#1f2937" }}>Étudiants</span>
                   </div>
-                  <div className="stat-card-value">{stats.totalStudents || 0}</div>
-                  <div className="stat-card-info">Inscrits actifs</div>
+                  <div className="stat-card-detail" style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", marginLeft: "calc(35px + 1rem)", gap: "0.25rem" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}>
+                      <HiCheckCircle className="detail-icon" />
+                      <span>Inscrits actifs</span>
+                    </div>
+                  </div>
                 </div>
-                <div className="student-stat-card">
-                  <div className="stat-card-header">
-                    <span className="stat-card-label">Ressources</span>
-                    <HiDocumentText className="stat-card-icon" />
+
+                <div className="student-stat-card stat-card-animated" style={{ 
+                  background: "linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%)",
+                  border: "1px solid #a7f3d0",
+                  padding: "1.5rem"
+                }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "1rem", marginBottom: "0.75rem" }}>
+                    <div className="stat-card-icon-wrapper resources" style={{ flexShrink: 0 }}>
+                      <HiDocumentText className="stat-card-icon" />
+                    </div>
+                    <span className="stat-card-value" style={{ fontSize: "2rem", fontWeight: "700", color: "#059669", lineHeight: 1 }}>{stats.totalResources || 0}</span>
+                    <span className="stat-card-label" style={{ fontSize: "1rem", fontWeight: "600", color: "#1f2937" }}>Ressources</span>
                   </div>
-                  <div className="stat-card-value">{stats.totalResources || 0}</div>
-                  <div className="stat-card-info">PDF, vidéos, quiz</div>
+                  <div className="stat-card-detail" style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", marginLeft: "calc(35px + 1rem)", gap: "0.25rem" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}>
+                      <HiFolder className="detail-icon" />
+                      <span>PDF, vidéos, quiz</span>
+                    </div>
+                  </div>
                 </div>
-                <div className="student-stat-card student-highlight-card">
-                  <div className="stat-card-header">
-                    <span className="stat-card-label">Questions en attente</span>
-                    <HiQuestionMarkCircle className="stat-card-icon" />
+
+                <div className="student-stat-card stat-card-animated student-highlight-card" style={{ 
+                  background: "linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)",
+                  border: "1px solid #fde68a",
+                  padding: "1.5rem"
+                }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "1rem", marginBottom: "0.75rem" }}>
+                    <div className="stat-card-icon-wrapper questions" style={{ flexShrink: 0 }}>
+                      <HiQuestionMarkCircle className="stat-card-icon" />
+                    </div>
+                    <span className="stat-card-value" style={{ fontSize: "2rem", fontWeight: "700", color: "#f59e0b", lineHeight: 1 }}>{stats.pendingQuestions || 0}</span>
+                    <span className="stat-card-label" style={{ fontSize: "1rem", fontWeight: "600", color: "#1f2937" }}>Questions en attente</span>
                   </div>
-                  <div className="stat-card-value">{stats.pendingQuestions || 0}</div>
-                  <div className="stat-card-info">À répondre</div>
+                  <div className="stat-card-detail" style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", marginLeft: "calc(35px + 1rem)", gap: "0.25rem" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}>
+                      <HiClock className="detail-icon" />
+                      <span>À répondre</span>
+                    </div>
+                  </div>
                 </div>
               </div>
 

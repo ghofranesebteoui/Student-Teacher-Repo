@@ -19,11 +19,15 @@ import {
   HiChatAlt2,
   HiUser,
   HiLogout,
-  HiCalendar,
   HiChartBar,
+  HiCalendar,
+  HiPlus,
+  HiViewGrid,
+  HiViewList,
 } from "react-icons/hi";
 import { dashboardService } from "../../services/dashboardService";
 import NotificationDropdown from "../../components/NotificationDropdown";
+import UserAvatar from "../../components/UserAvatar";
 import Footer from "../../components/Footer";
 import "./TeacherDashboard.css";
 
@@ -33,6 +37,16 @@ export default function TeacherResources() {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("all"); // all, pdf, video, link, file
   const [searchTerm, setSearchTerm] = useState("");
+  const [viewMode, setViewMode] = useState("grid"); // grid or list
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [newResource, setNewResource] = useState({
+    title: "",
+    description: "",
+    type: "pdf",
+    url: "",
+    course_id: ""
+  });
+  const [courses, setCourses] = useState([]);
   
   // États sidebar et profil
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -40,17 +54,40 @@ export default function TeacherResources() {
   const [user, setUser] = useState(null);
 
   useEffect(() => {
-    fetchResources();
-    
-    // Récupérer l'utilisateur
-    const storedUser = localStorage.getItem("user");
-    if (storedUser) {
-      try {
-        setUser(JSON.parse(storedUser));
-      } catch (err) {
-        console.error("Erreur parsing user", err);
+    const loadUserProfile = async () => {
+      const storedUser = localStorage.getItem("user");
+      if (storedUser) {
+        try {
+          setUser(JSON.parse(storedUser));
+        } catch (err) {
+          console.error("Erreur parsing user", err);
+        }
       }
-    }
+
+      try {
+        const token = localStorage.getItem("token");
+        if (token) {
+          const response = await fetch("http://localhost:5000/api/profile/me", {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          });
+
+          if (response.ok) {
+            const profileData = await response.json();
+            setUser(prevUser => ({
+              ...prevUser,
+              ...profileData,
+              profile_image: profileData.profile_image
+            }));
+          }
+        }
+      } catch (error) {
+        console.error("Erreur chargement profil:", error);
+      }
+    };
+
+    loadUserProfile();
   }, []);
 
   useEffect(() => {
@@ -64,6 +101,26 @@ export default function TeacherResources() {
     return () => window.removeEventListener("keydown", handleEsc);
   }, []);
 
+  useEffect(() => {
+    const loadResources = async () => {
+      try {
+        setLoading(true);
+        const data = await dashboardService.getResources();
+        // Combiner les vraies données avec les données de démo
+        setResources([...demoResources, ...(data || [])]);
+      } catch (err) {
+        console.error("Erreur chargement:", err);
+        // En cas d'erreur, utiliser uniquement les données de démo
+        setResources(demoResources);
+      } finally {
+        setLoading(false);
+      }
+    };
+    
+    loadResources();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
   const toggleProfileMenu = () => setProfileMenuOpen(!profileMenuOpen);
 
@@ -71,6 +128,70 @@ export default function TeacherResources() {
     localStorage.removeItem("user");
     localStorage.removeItem("token");
     navigate("/login");
+  };
+
+  const loadCourses = async () => {
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch("http://localhost:5000/api/courses", {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      if (response.ok) {
+        const data = await response.json();
+        console.log("Cours chargés:", data);
+        setCourses(data);
+      } else {
+        console.error("Erreur réponse:", response.status);
+      }
+    } catch (error) {
+      console.error("Erreur chargement cours:", error);
+    }
+  };
+
+  const handleAddResource = async () => {
+    if (!newResource.title || !newResource.course_id) {
+      alert("Veuillez remplir au moins le titre et sélectionner un cours");
+      return;
+    }
+
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch("http://localhost:5000/api/courses/content", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          course_id: newResource.course_id,
+          title: newResource.title,
+          description: newResource.description,
+          content_type: newResource.type,
+          url: newResource.url || null,
+        }),
+      });
+
+      if (response.ok) {
+        alert("Ressource ajoutée avec succès !");
+        setShowAddModal(false);
+        setNewResource({ title: "", description: "", type: "pdf", url: "", course_id: "" });
+        // Recharger les ressources
+        const data = await dashboardService.getResources();
+        setResources([...demoResources, ...(data || [])]);
+      } else {
+        alert("Erreur lors de l'ajout de la ressource");
+      }
+    } catch (error) {
+      console.error("Erreur:", error);
+      alert("Erreur lors de l'ajout de la ressource");
+    }
+  };
+
+  const openAddModal = () => {
+    loadCourses();
+    setShowAddModal(true);
   };
 
   const getInitials = () => {
@@ -87,25 +208,125 @@ export default function TeacherResources() {
 
   const teacherMenuItems = [
     { id: "home", label: "Accueil", icon: HiHome, path: "/enseignant/dashboard" },
-    { id: "courses", label: "Mes Cours", icon: HiBookOpen, path: "/courses" },
+    { id: "courses", label: "Mes Cours", icon: HiBookOpen, path: "/enseignant/courses" },
     { id: "assignments", label: "Quiz", icon: HiClipboardList, path: "/enseignant/assignments" },
-    { id: "calendar", label: "Planning", icon: HiCalendar, path: "/enseignant/planning" },
+    { id: "planning", label: "Sessions", icon: HiCalendar, path: "/enseignant/planning" },
     { id: "messaging", label: "Messagerie", icon: HiChatAlt2, path: "/enseignant/messaging" },
     { id: "statistics", label: "Statistiques", icon: HiChartBar, path: "/enseignant/statistics" },
     { id: "resources", label: "Ressources", icon: HiDocumentText, path: "/enseignant/resources" },
   ];
 
-  const fetchResources = async () => {
-    try {
-      setLoading(true);
-      const data = await dashboardService.getResources();
-      setResources(data || []);
-    } catch (err) {
-      console.error("Erreur chargement:", err);
-    } finally {
-      setLoading(false);
+  // Données de démonstration
+  const demoResources = [
+    {
+      id: 1,
+      title: "Introduction à React - Guide complet",
+      course_title: "Développement Web Avancé",
+      content_type: "pdf",
+      created_at: "2024-12-15",
+      file_path: "react-guide.pdf",
+      description: "Guide complet pour débuter avec React"
+    },
+    {
+      id: 2,
+      title: "Tutoriel JavaScript ES6+",
+      course_title: "Programmation JavaScript",
+      content_type: "video",
+      created_at: "2024-12-10",
+      url: "https://www.youtube.com/watch?v=example",
+      description: "Vidéo explicative sur les nouvelles fonctionnalités ES6"
+    },
+    {
+      id: 3,
+      title: "Documentation officielle Node.js",
+      course_title: "Backend avec Node.js",
+      content_type: "link",
+      created_at: "2024-12-08",
+      url: "https://nodejs.org/docs",
+      description: "Lien vers la documentation officielle"
+    },
+    {
+      id: 4,
+      title: "Exercices pratiques Python",
+      course_title: "Programmation Python",
+      content_type: "pdf",
+      created_at: "2024-12-05",
+      file_path: "python-exercises.pdf",
+      description: "Collection d'exercices pour pratiquer Python"
+    },
+    {
+      id: 5,
+      title: "Architecture des bases de données",
+      course_title: "Bases de données relationnelles",
+      content_type: "pdf",
+      created_at: "2024-12-01",
+      file_path: "db-architecture.pdf",
+      description: "Concepts fondamentaux des bases de données"
+    },
+    {
+      id: 6,
+      title: "Cours vidéo - CSS Grid & Flexbox",
+      course_title: "Design Web Moderne",
+      content_type: "video",
+      created_at: "2024-11-28",
+      url: "https://www.youtube.com/watch?v=example2",
+      description: "Maîtriser les layouts modernes en CSS"
+    },
+    {
+      id: 7,
+      title: "Cheat Sheet Git",
+      course_title: "Gestion de versions",
+      content_type: "image",
+      created_at: "2024-11-25",
+      file_path: "git-cheatsheet.png",
+      description: "Aide-mémoire des commandes Git essentielles"
+    },
+    {
+      id: 8,
+      title: "API REST - Bonnes pratiques",
+      course_title: "Développement Backend",
+      content_type: "link",
+      created_at: "2024-11-20",
+      url: "https://restfulapi.net",
+      description: "Guide des meilleures pratiques pour les API REST"
+    },
+    {
+      id: 9,
+      title: "Projet final - Cahier des charges",
+      course_title: "Gestion de projet",
+      content_type: "pdf",
+      created_at: "2024-11-15",
+      file_path: "project-specs.pdf",
+      description: "Spécifications du projet de fin d'année"
+    },
+    {
+      id: 10,
+      title: "Tutoriel Docker pour débutants",
+      course_title: "DevOps et Conteneurisation",
+      content_type: "video",
+      created_at: "2024-11-10",
+      url: "https://www.youtube.com/watch?v=example3",
+      description: "Introduction pratique à Docker"
+    },
+    {
+      id: 11,
+      title: "Algorithmes de tri - Visualisation",
+      course_title: "Structures de données",
+      content_type: "link",
+      created_at: "2024-11-05",
+      url: "https://visualgo.net/sorting",
+      description: "Visualisation interactive des algorithmes de tri"
+    },
+    {
+      id: 12,
+      title: "Sécurité Web - OWASP Top 10",
+      course_title: "Sécurité informatique",
+      content_type: "pdf",
+      created_at: "2024-11-01",
+      file_path: "owasp-top10.pdf",
+      description: "Les 10 vulnérabilités web les plus critiques"
     }
-  };
+  ];
 
   const formatDate = (dateStr) => {
     if (!dateStr) return "";
@@ -205,6 +426,26 @@ export default function TeacherResources() {
           })}
         </nav>
 
+        <div className="sidebar-quick-actions">
+          <div className="sidebar-section-title">Actions rapides</div>
+          <button className="sidebar-nav-item" onClick={() => navigate("/enseignant/courses")}>
+            <HiPlus className="sidebar-nav-icon" />
+            <span>Créer un cours</span>
+          </button>
+          <button className="sidebar-nav-item" onClick={() => navigate("/enseignant/planning")}>
+            <HiCalendar className="sidebar-nav-icon" />
+            <span>Planifier une session</span>
+          </button>
+          <button className="sidebar-nav-item" onClick={() => navigate("/enseignant/resources")}>
+            <HiDocumentText className="sidebar-nav-icon" />
+            <span>Voir les ressources</span>
+          </button>
+          <button className="sidebar-nav-item" onClick={() => navigate("/enseignant/statistics")}>
+            <HiChartBar className="sidebar-nav-icon" />
+            <span>Voir les statistiques</span>
+          </button>
+        </div>
+
         <div className="sidebar-footer">
           <button className="sidebar-nav-item logout-item" onClick={logoutAndRedirect}>
             <HiLogout className="sidebar-nav-icon" />
@@ -230,14 +471,24 @@ export default function TeacherResources() {
               <NotificationDropdown />
               
               <div className="header-user-menu">
-                <div className="header-user-avatar" onClick={toggleProfileMenu}>
-                  <HiUser className="avatar-icon" />
-                  <span className="avatar-initials">{getInitials()}</span>
-                </div>
+                <UserAvatar
+                  firstName={user?.first_name}
+                  lastName={user?.last_name}
+                  profileImage={user?.profile_image}
+                  size={40}
+                  className="header-user-avatar"
+                  onClick={toggleProfileMenu}
+                />
                 {profileMenuOpen && (
                   <div className="header-profile-dropdown">
                     <div className="profile-dropdown-header">
-                      <div className="profile-dropdown-avatar">{getInitials()}</div>
+                      <UserAvatar
+                        firstName={user?.first_name}
+                        lastName={user?.last_name}
+                        profileImage={user?.profile_image}
+                        size={48}
+                        className="profile-dropdown-avatar"
+                      />
                       <div>
                         <p className="profile-dropdown-name">{getFullName()}</p>
                         <p className="profile-dropdown-email">{getEmail()}</p>
@@ -261,146 +512,348 @@ export default function TeacherResources() {
         {/* CONTENU PRINCIPAL */}
         <main className="student-main-content">
           <div className="student-container">
-          <div className="page-header">
-            <h1 className="page-main-title">
-              <HiDocumentText style={{ display: "inline", marginRight: "0.5rem" }} />
-              Mes ressources
-            </h1>
-            <p className="page-main-subtitle">Toutes les ressources de vos cours ({resources.length} au total)</p>
+          <div className="page-header" style={{ marginBottom: "2rem" }}>
+            <div>
+              <h1 className="page-main-title">
+                <HiDocumentText style={{ display: "inline", marginRight: "0.5rem" , color : "#7c3aed" }} />
+                Bibliothèque de ressources
+              </h1>
+              <p className="page-main-subtitle">
+                Gérez et partagez vos ressources pédagogiques • {resources.length} ressources disponibles
+              </p>
+            </div>
+            <button 
+              className="student-primary-btn"
+              onClick={openAddModal}
+              style={{ 
+                display: "flex", 
+                alignItems: "center", 
+                gap: "0.5rem",
+                whiteSpace: "nowrap"
+              }}
+            >
+              <HiPlus /> Ajouter une ressource
+            </button>
           </div>
 
-          {/* Barre de recherche */}
-          <div style={{ marginBottom: "1rem" }}>
-            <div style={{ position: "relative", maxWidth: "400px" }}>
-              <HiSearch style={{ 
-                position: "absolute", 
-                left: "12px", 
-                top: "50%", 
-                transform: "translateY(-50%)",
-                color: "#9ca3af"
-              }} />
-              <input
-                type="text"
-                placeholder="Rechercher une ressource..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="modal-input"
-                style={{ paddingLeft: "40px" }}
-              />
+          {/* Statistiques rapides */}
+          <div style={{ 
+            display: "grid", 
+            gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", 
+            gap: "1rem",
+            marginBottom: "2rem"
+          }}>
+            {[
+              { icon: HiDocumentText, label: "Documents PDF", count: resourceCounts.pdf, color: "#dc2626", bg: "#fee2e2" },
+              { icon: HiVideoCamera, label: "Vidéos", count: resourceCounts.video, color: "#2563eb", bg: "#dbeafe" },
+              { icon: HiLink, label: "Liens externes", count: resourceCounts.link, color: "#059669", bg: "#d1fae5" },
+              { icon: HiFolder, label: "Autres fichiers", count: resourceCounts.file, color: "#d97706", bg: "#fef3c7" },
+            ].map((stat, idx) => {
+              const Icon = stat.icon;
+              return (
+                <div 
+                  key={idx}
+                  className="student-content-card"
+                  style={{ 
+                    padding: "1.25rem",
+                    cursor: "pointer",
+                    transition: "all 0.3s ease",
+                    border: filter === (idx === 0 ? "pdf" : idx === 1 ? "video" : idx === 2 ? "link" : "file") ? `2px solid ${stat.color}` : "1px solid #7c3aed"
+                  }}
+                  onClick={() => setFilter(idx === 0 ? "pdf" : idx === 1 ? "video" : idx === 2 ? "link" : "file")}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
+                    <div style={{ 
+                      width: "48px", 
+                      height: "48px", 
+                      borderRadius: "12px",
+                      background: stat.bg,
+                      color: stat.color,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: "1.5rem"
+                    }}>
+                      <Icon />
+                    </div>
+                    <div>
+                      <p style={{ fontSize: "0.875rem", color: "#6b7280", marginBottom: "0.25rem" }}>{stat.label}</p>
+                      <p style={{ fontSize: "1.5rem", fontWeight: "700", color: "#111827" }}>{stat.count}</p>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Barre de recherche et filtres */}
+          <div className="student-content-card" style={{ padding: "1.5rem", marginBottom: "1.5rem" }}>
+            <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap", alignItems: "center" }}>
+              {/* Recherche */}
+              <div style={{ flex: "1 1 300px", position: "relative" }}>
+                <HiSearch style={{ 
+                  position: "absolute", 
+                  left: "12px", 
+                  top: "50%", 
+                  transform: "translateY(-50%)",
+                  color: "#9ca3af",
+                  fontSize: "1.25rem"
+                }} />
+                <input
+                  type="text"
+                  placeholder="Rechercher par titre ou cours..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="modal-input"
+                  style={{ 
+                    paddingLeft: "45px",
+                    width: "100%",
+                    fontSize: "0.95rem"
+                  }}
+                />
+              </div>
+
+              {/* Filtres de type */}
+              <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center" }}>
+                {[
+                  { key: "all", label: "Tout", icon: HiFolder },
+                  { key: "pdf", label: "PDF", icon: HiDocumentText },
+                  { key: "video", label: "Vidéos", icon: HiVideoCamera },
+                  { key: "link", label: "Liens", icon: HiLink },
+                  { key: "file", label: "Fichiers", icon: HiPhotograph },
+                ].map(f => {
+                  const Icon = f.icon;
+                  const isActive = filter === f.key;
+                  return (
+                    <button 
+                      key={f.key}
+                      onClick={() => setFilter(f.key)}
+                      className="student-primary-btn"
+                      style={{
+                        background: isActive ? "#7c3aed" : "transparent",
+                        color: isActive ? "white" : "#7c3aed",
+                        border: `1px solid ${isActive ? "#7c3aed" : "#e5e7eb"}`,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "0.5rem",
+                        padding: "0.5rem 1rem",
+                        fontSize: "0.875rem",
+                        transition: "all 0.2s ease"
+                      }}
+                    >
+                      <Icon /> {f.label} <span style={{ 
+                        background: isActive ? "rgba(255,255,255,0.3)" : "#f3f4f6",
+                        padding: "2px 6px",
+                        borderRadius: "10px",
+                        fontSize: "0.75rem",
+                        fontWeight: "600",
+                        color: isActive ? "white" : "#6b7280"
+                      }}>
+                        {resourceCounts[f.key]}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Toggle vue */}
+              <div style={{ display: "flex", gap: "0.25rem", marginLeft: "auto" }}>
+                <button
+                  onClick={() => setViewMode("grid")}
+                  style={{
+                    padding: "0.5rem",
+                    border: "1px solid #e5e7eb",
+                    borderRadius: "8px",
+                    background: viewMode === "grid" ? "#7c3aed" : "white",
+                    color: viewMode === "grid" ? "white" : "#6b7280",
+                    cursor: "pointer",
+                    transition: "all 0.2s"
+                  }}
+                >
+                  <HiViewGrid style={{ fontSize: "1.25rem" }} />
+                </button>
+                <button
+                  onClick={() => setViewMode("list")}
+                  style={{
+                    padding: "0.5rem",
+                    border: "1px solid #e5e7eb",
+                    borderRadius: "8px",
+                    background: viewMode === "list" ? "#7c3aed" : "white",
+                    color: viewMode === "list" ? "white" : "#6b7280",
+                    cursor: "pointer",
+                    transition: "all 0.2s"
+                  }}
+                >
+                  <HiViewList style={{ fontSize: "1.25rem" }} />
+                </button>
+              </div>
             </div>
           </div>
 
-          {/* Filtres */}
-          <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1.5rem", flexWrap: "wrap" }}>
-            {[
-              { key: "all", label: "Tout" },
-              { key: "pdf", label: "PDF" },
-              { key: "video", label: "Vidéos" },
-              { key: "link", label: "Liens" },
-              { key: "file", label: "Fichiers" },
-            ].map(f => (
-              <button 
-                key={f.key}
-                onClick={() => setFilter(f.key)}
-                className={`student-primary-btn ${filter !== f.key ? "outline" : ""}`}
-                style={filter !== f.key ? { background: "transparent", color: "#7c3aed", border: "1px solid #7c3aed" } : {}}
-              >
-                {f.label} ({resourceCounts[f.key]})
-              </button>
-            ))}
-          </div>
-
           {loading ? (
-            <p className="text-center py-12 text-gray-500">Chargement...</p>
+            <div className="student-content-card" style={{ padding: "4rem", textAlign: "center" }}>
+              <div style={{ 
+                width: "48px", 
+                height: "48px", 
+                border: "4px solid #f3f4f6",
+                borderTop: "4px solid #7c3aed",
+                borderRadius: "50%",
+                margin: "0 auto 1rem",
+                animation: "spin 1s linear infinite"
+              }} />
+              <p style={{ color: "#6b7280" }}>Chargement des ressources...</p>
+            </div>
           ) : filteredResources.length === 0 ? (
-            <div className="student-content-card text-center py-16">
-              <HiDocumentText className="mx-auto text-6xl text-gray-300 mb-4" />
-              <p className="text-gray-500 text-lg">
-                {searchTerm ? "Aucune ressource trouvée" : "Aucune ressource pour le moment"}
+            <div className="student-content-card" style={{ padding: "4rem", textAlign: "center" }}>
+              <div style={{ 
+                width: "80px", 
+                height: "80px", 
+                borderRadius: "50%",
+                background: "#f3f4f6",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                margin: "0 auto 1.5rem"
+              }}>
+                <HiDocumentText style={{ fontSize: "2.5rem", color: "#9ca3af" }} />
+              </div>
+              <h3 style={{ fontSize: "1.25rem", fontWeight: "600", marginBottom: "0.5rem", color: "#111827" }}>
+                {searchTerm ? "Aucune ressource trouvée" : "Aucune ressource disponible"}
+              </h3>
+              <p style={{ color: "#6b7280", marginBottom: "1.5rem" }}>
+                {searchTerm 
+                  ? "Essayez de modifier vos critères de recherche" 
+                  : "Commencez par ajouter des ressources à vos cours"}
               </p>
               <button 
-                onClick={() => navigate("/courses")}
-                className="mt-4 text-purple-600 font-medium underline"
+                onClick={openAddModal}
+                className="student-primary-btn"
+                style={{ display: "inline-flex", alignItems: "center", gap: "0.5rem" }}
               >
-                Ajouter des ressources à vos cours
+                <HiPlus /> Ajouter une ressource
               </button>
             </div>
           ) : (
             <div style={{ 
-              display: "grid", 
-              gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", 
+              display: viewMode === "grid" ? "grid" : "flex",
+              flexDirection: viewMode === "list" ? "column" : undefined,
+              gridTemplateColumns: viewMode === "grid" ? "repeat(auto-fill, minmax(320px, 1fr))" : undefined,
               gap: "1rem" 
             }}>
-              {filteredResources.map((resource) => {
+              {filteredResources.map((resource, index) => {
                 const typeColor = getTypeColor(resource.content_type);
                 return (
                   <div 
                     key={resource.id} 
                     className="student-content-card"
                     style={{ 
-                      padding: "1.25rem",
+                      padding: "1.5rem",
                       cursor: "pointer",
-                      transition: "transform 0.2s, box-shadow 0.2s"
+                      transition: "all 0.3s ease",
+                      animation: `fadeInUp 0.5s ease ${index * 0.05}s both`,
+                      position: "relative",
+                      overflow: "hidden"
                     }}
                     onClick={() => handleOpen(resource)}
                     onMouseEnter={(e) => {
-                      e.currentTarget.style.transform = "translateY(-2px)";
-                      e.currentTarget.style.boxShadow = "0 8px 25px rgba(0,0,0,0.1)";
+                      e.currentTarget.style.transform = "translateY(-4px)";
+                      e.currentTarget.style.boxShadow = "0 12px 30px rgba(124, 58, 237, 0.15)";
                     }}
                     onMouseLeave={(e) => {
                       e.currentTarget.style.transform = "translateY(0)";
                       e.currentTarget.style.boxShadow = "";
                     }}
                   >
+                    {/* Accent coloré en haut */}
+                    <div style={{ 
+                      position: "absolute",
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      height: "4px",
+                      background: `linear-gradient(90deg, ${typeColor.color}, ${typeColor.bg})`
+                    }} />
+
                     <div style={{ display: "flex", alignItems: "flex-start", gap: "1rem" }}>
                       <div style={{ 
-                        width: "48px", 
-                        height: "48px", 
-                        borderRadius: "12px",
-                        background: typeColor.bg,
+                        width: "56px", 
+                        height: "56px", 
+                        borderRadius: "14px",
+                        background: `linear-gradient(135deg, ${typeColor.bg}, ${typeColor.color}15)`,
                         color: typeColor.color,
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
-                        fontSize: "1.5rem",
-                        flexShrink: 0
+                        fontSize: "1.75rem",
+                        flexShrink: 0,
+                        boxShadow: `0 4px 12px ${typeColor.color}20`
                       }}>
                         {getIcon(resource.content_type)}
                       </div>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <h3 style={{ 
                           fontWeight: "600", 
-                          marginBottom: "0.25rem",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap"
+                          marginBottom: "0.5rem",
+                          fontSize: "1.05rem",
+                          color: "#111827",
+                          display: "-webkit-box",
+                          WebkitLineClamp: 2,
+                          WebkitBoxOrient: "vertical",
+                          overflow: "hidden"
                         }}>
                           {resource.title || resource.file_name || "Sans titre"}
                         </h3>
                         <p style={{ 
-                          color: "#6b7280", 
+                          color: "#7c3aed", 
                           fontSize: "0.875rem",
-                          marginBottom: "0.5rem"
+                          marginBottom: "0.75rem",
+                          fontWeight: "500"
                         }}>
-                          {resource.course_title}
+                          📚 {resource.course_title}
                         </p>
-                        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+                        {resource.description && (
+                          <p style={{ 
+                            color: "#6b7280", 
+                            fontSize: "0.875rem",
+                            marginBottom: "0.75rem",
+                            display: "-webkit-box",
+                            WebkitLineClamp: 2,
+                            WebkitBoxOrient: "vertical",
+                            overflow: "hidden"
+                          }}>
+                            {resource.description}
+                          </p>
+                        )}
+                        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
                           <span style={{ 
                             background: typeColor.bg,
                             color: typeColor.color,
-                            padding: "2px 8px",
-                            borderRadius: "4px",
+                            padding: "4px 10px",
+                            borderRadius: "6px",
                             fontSize: "0.75rem",
-                            fontWeight: "500"
+                            fontWeight: "600",
+                            textTransform: "uppercase",
+                            letterSpacing: "0.5px"
                           }}>
                             {getTypeLabel(resource.content_type)}
                           </span>
-                          <span style={{ color: "#9ca3af", fontSize: "0.75rem", display: "flex", alignItems: "center", gap: "4px" }}>
+                          <span style={{ 
+                            color: "#9ca3af", 
+                            fontSize: "0.75rem", 
+                            display: "flex", 
+                            alignItems: "center", 
+                            gap: "4px" 
+                          }}>
                             <HiClock /> {formatDate(resource.created_at)}
                           </span>
                         </div>
                       </div>
-                      <div style={{ color: "#9ca3af" }}>
+                      <div style={{ 
+                        color: typeColor.color,
+                        fontSize: "1.5rem",
+                        opacity: 0.7,
+                        transition: "all 0.3s"
+                      }}>
                         {resource.url ? <HiExternalLink /> : <HiDownload />}
                       </div>
                     </div>
@@ -410,11 +863,403 @@ export default function TeacherResources() {
             </div>
           )}
           </div>
+
+          <style>{`
+            @keyframes fadeInUp {
+              from {
+                opacity: 0;
+                transform: translateY(20px);
+              }
+              to {
+                opacity: 1;
+                transform: translateY(0);
+              }
+            }
+            @keyframes spin {
+              to { transform: rotate(360deg); }
+            }
+          `}</style>
         </main>
         
         {/* FOOTER */}
         <Footer />
       </div>
+
+      {/* MODAL AJOUT RESSOURCE */}
+      {showAddModal && (
+        <div 
+          className="modal-overlay" 
+          onClick={() => setShowAddModal(false)}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "1rem"
+          }}
+        >
+          <div 
+            className="modal-content" 
+            onClick={(e) => e.stopPropagation()} 
+            style={{ 
+              maxWidth: "650px",
+              width: "100%",
+              margin: "0",
+              animation: "slideDown 0.3s ease"
+            }}
+          >
+            {/* Header avec gradient */}
+            <div style={{
+              background: "linear-gradient(135deg, #7c3aed 0%, #a78bfa 100%)",
+              padding: "2rem",
+              borderRadius: "16px 16px 0 0",
+              marginBottom: "1.5rem"
+            }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div>
+                  <h2 style={{ 
+                    color: "white", 
+                    fontSize: "1.5rem", 
+                    fontWeight: "700",
+                    marginBottom: "0.5rem",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "0.75rem"
+                  }}>
+                    <div style={{
+                      width: "48px",
+                      height: "48px",
+                      background: "rgba(255,255,255,0.2)",
+                      borderRadius: "12px",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: "1.5rem"
+                    }}>
+                      <HiPlus />
+                    </div>
+                    Ajouter une ressource
+                  </h2>
+                  <p style={{ color: "rgba(255,255,255,0.9)", fontSize: "0.95rem" }}>
+                    Enrichissez votre bibliothèque pédagogique
+                  </p>
+                </div>
+                <button 
+                  onClick={() => setShowAddModal(false)}
+                  style={{
+                    background: "rgba(255,255,255,0.2)",
+                    border: "none",
+                    borderRadius: "8px",
+                    width: "40px",
+                    height: "40px",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    color: "white",
+                    fontSize: "1.5rem",
+                    cursor: "pointer",
+                    transition: "all 0.2s"
+                  }}
+                  onMouseEnter={(e) => e.currentTarget.style.background = "rgba(255,255,255,0.3)"}
+                  onMouseLeave={(e) => e.currentTarget.style.background = "rgba(255,255,255,0.2)"}
+                >
+                  <HiX />
+                </button>
+              </div>
+            </div>
+
+            <div className="modal-body" style={{ padding: "0 2rem 1.5rem" }}>
+              {/* Titre */}
+              <div className="form-group" style={{ marginBottom: "1.5rem" }}>
+                <label className="form-label" style={{ 
+                  fontWeight: "600", 
+                  marginBottom: "0.5rem",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "0.5rem",
+                  color: "#111827"
+                }}>
+                  <HiDocumentText style={{ color: "#7c3aed" }} />
+                  Titre de la ressource <span style={{ color: "#dc2626" }}>*</span>
+                </label>
+                <input
+                  type="text"
+                  className="modal-input"
+                  placeholder="Ex: Guide React complet"
+                  value={newResource.title}
+                  onChange={(e) => setNewResource({ ...newResource, title: e.target.value })}
+                  style={{
+                    padding: "0.875rem",
+                    fontSize: "0.95rem",
+                    border: "2px solid #e5e7eb",
+                    borderRadius: "10px",
+                    transition: "all 0.2s"
+                  }}
+                  onFocus={(e) => e.target.style.borderColor = "#7c3aed"}
+                  onBlur={(e) => e.target.style.borderColor = "#e5e7eb"}
+                />
+              </div>
+
+              {/* Description */}
+              <div className="form-group" style={{ marginBottom: "1.5rem" }}>
+                <label className="form-label" style={{ 
+                  fontWeight: "600", 
+                  marginBottom: "0.5rem",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "0.5rem",
+                  color: "#111827"
+                }}>
+                  <HiClipboardList style={{ color: "#7c3aed" }} />
+                  Description
+                </label>
+                <textarea
+                  className="modal-input"
+                  placeholder="Décrivez brièvement cette ressource..."
+                  rows="3"
+                  value={newResource.description}
+                  onChange={(e) => setNewResource({ ...newResource, description: e.target.value })}
+                  style={{
+                    padding: "0.875rem",
+                    fontSize: "0.95rem",
+                    border: "2px solid #e5e7eb",
+                    borderRadius: "10px",
+                    transition: "all 0.2s",
+                    resize: "vertical"
+                  }}
+                  onFocus={(e) => e.target.style.borderColor = "#7c3aed"}
+                  onBlur={(e) => e.target.style.borderColor = "#e5e7eb"}
+                />
+              </div>
+
+              {/* Type de ressource avec cards */}
+              <div className="form-group" style={{ marginBottom: "1.5rem" }}>
+                <label className="form-label" style={{ 
+                  fontWeight: "600", 
+                  marginBottom: "0.75rem",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "0.5rem",
+                  color: "#111827"
+                }}>
+                  <HiFolder style={{ color: "#7c3aed" }} />
+                  Type de ressource <span style={{ color: "#dc2626" }}>*</span>
+                </label>
+                <div style={{ 
+                  display: "grid", 
+                  gridTemplateColumns: "repeat(auto-fit, minmax(100px, 1fr))", 
+                  gap: "0.75rem" 
+                }}>
+                  {[
+                    { value: "pdf", icon: "📄", label: "PDF", color: "#dc2626", bg: "#fee2e2" },
+                    { value: "video", icon: "🎥", label: "Vidéo", color: "#2563eb", bg: "#dbeafe" },
+                    { value: "link", icon: "🔗", label: "Lien", color: "#059669", bg: "#d1fae5" },
+                    { value: "image", icon: "🖼️", label: "Image", color: "#d97706", bg: "#fef3c7" },
+                    { value: "file", icon: "📁", label: "Fichier", color: "#6b7280", bg: "#f3f4f6" },
+                  ].map((type) => (
+                    <button
+                      key={type.value}
+                      type="button"
+                      onClick={() => setNewResource({ ...newResource, type: type.value })}
+                      style={{
+                        padding: "0.875rem 0.5rem",
+                        border: newResource.type === type.value ? `2px solid ${type.color}` : "2px solid #e5e7eb",
+                        borderRadius: "10px",
+                        background: newResource.type === type.value ? type.bg : "white",
+                        cursor: "pointer",
+                        transition: "all 0.2s",
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "center",
+                        gap: "0.25rem",
+                        fontSize: "0.875rem",
+                        fontWeight: newResource.type === type.value ? "600" : "500",
+                        color: newResource.type === type.value ? type.color : "#6b7280"
+                      }}
+                      onMouseEnter={(e) => {
+                        if (newResource.type !== type.value) {
+                          e.currentTarget.style.borderColor = type.color;
+                          e.currentTarget.style.background = type.bg;
+                        }
+                      }}
+                      onMouseLeave={(e) => {
+                        if (newResource.type !== type.value) {
+                          e.currentTarget.style.borderColor = "#e5e7eb";
+                          e.currentTarget.style.background = "white";
+                        }
+                      }}
+                    >
+                      <span style={{ fontSize: "1.5rem" }}>{type.icon}</span>
+                      <span>{type.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* URL */}
+              <div className="form-group" style={{ marginBottom: "1.5rem" }}>
+                <label className="form-label" style={{ 
+                  fontWeight: "600", 
+                  marginBottom: "0.5rem",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "0.5rem",
+                  color: "#111827"
+                }}>
+                  <HiLink style={{ color: "#7c3aed" }} />
+                  {newResource.type === "link" ? "URL *" : "URL (optionnel)"}
+                </label>
+                <input
+                  type="url"
+                  className="modal-input"
+                  placeholder="https://exemple.com/ressource"
+                  value={newResource.url}
+                  onChange={(e) => setNewResource({ ...newResource, url: e.target.value })}
+                  style={{
+                    padding: "0.875rem",
+                    fontSize: "0.95rem",
+                    border: "2px solid #e5e7eb",
+                    borderRadius: "10px",
+                    transition: "all 0.2s"
+                  }}
+                  onFocus={(e) => e.target.style.borderColor = "#7c3aed"}
+                  onBlur={(e) => e.target.style.borderColor = "#e5e7eb"}
+                />
+              </div>
+
+              {/* Cours associé */}
+              <div className="form-group" style={{ marginBottom: "1.5rem" }}>
+                <label className="form-label" style={{ 
+                  fontWeight: "600", 
+                  marginBottom: "0.5rem",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "0.5rem",
+                  color: "#111827"
+                }}>
+                  <HiBookOpen style={{ color: "#7c3aed" }} />
+                  Cours associé <span style={{ color: "#dc2626" }}>*</span>
+                </label>
+                <select
+                  className="modal-input"
+                  value={newResource.course_id}
+                  onChange={(e) => setNewResource({ ...newResource, course_id: e.target.value })}
+                  style={{
+                    padding: "0.875rem",
+                    fontSize: "0.95rem",
+                    border: "2px solid #e5e7eb",
+                    borderRadius: "10px",
+                    transition: "all 0.2s",
+                    cursor: "pointer"
+                  }}
+                  onFocus={(e) => e.target.style.borderColor = "#7c3aed"}
+                  onBlur={(e) => e.target.style.borderColor = "#e5e7eb"}
+                >
+                  <option value="">📚 Sélectionner un cours</option>
+                  {courses.map((course) => (
+                    <option key={course.id} value={course.id}>
+                      {course.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Info box */}
+              <div style={{ 
+                background: "linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)",
+                padding: "1rem 1.25rem", 
+                borderRadius: "12px",
+                fontSize: "0.875rem",
+                color: "#1e40af",
+                border: "1px solid #bfdbfe",
+                display: "flex",
+                gap: "0.75rem",
+                alignItems: "start"
+              }}>
+                <span style={{ fontSize: "1.25rem", flexShrink: 0 }}>💡</span>
+                <div>
+                  <strong style={{ display: "block", marginBottom: "0.25rem" }}>Astuce :</strong>
+                  Pour les fichiers locaux (PDF, images, etc.), vous devrez les uploader depuis la page de détail du cours après avoir créé cette ressource.
+                </div>
+              </div>
+            </div>
+
+            {/* Footer avec boutons */}
+            <div style={{
+              padding: "1.5rem 2rem",
+              borderTop: "1px solid #e5e7eb",
+              display: "flex",
+              gap: "1rem",
+              justifyContent: "flex-end"
+            }}>
+              <button
+                onClick={() => setShowAddModal(false)}
+                style={{
+                  padding: "0.75rem 1.5rem",
+                  border: "2px solid #e5e7eb",
+                  borderRadius: "10px",
+                  background: "white",
+                  color: "#6b7280",
+                  fontWeight: "600",
+                  cursor: "pointer",
+                  transition: "all 0.2s",
+                  fontSize: "0.95rem"
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.borderColor = "#d1d5db";
+                  e.currentTarget.style.background = "#f9fafb";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.borderColor = "#e5e7eb";
+                  e.currentTarget.style.background = "white";
+                }}
+              >
+                Annuler
+              </button>
+              <button
+                onClick={handleAddResource}
+                style={{
+                  padding: "0.75rem 1.5rem",
+                  border: "none",
+                  borderRadius: "10px",
+                  background: "linear-gradient(135deg, #7c3aed 0%, #a78bfa 100%)",
+                  color: "white",
+                  fontWeight: "600",
+                  cursor: "pointer",
+                  transition: "all 0.2s",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "0.5rem",
+                  fontSize: "0.95rem",
+                  boxShadow: "0 4px 12px rgba(124, 58, 237, 0.3)"
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.transform = "translateY(-2px)";
+                  e.currentTarget.style.boxShadow = "0 6px 16px rgba(124, 58, 237, 0.4)";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.transform = "translateY(0)";
+                  e.currentTarget.style.boxShadow = "0 4px 12px rgba(124, 58, 237, 0.3)";
+                }}
+              >
+                <HiPlus /> Ajouter la ressource
+              </button>
+            </div>
+
+            <style>{`
+              @keyframes slideDown {
+                from {
+                  opacity: 0;
+                  transform: translateY(-20px);
+                }
+                to {
+                  opacity: 1;
+                  transform: translateY(0);
+                }
+              }
+            `}</style>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

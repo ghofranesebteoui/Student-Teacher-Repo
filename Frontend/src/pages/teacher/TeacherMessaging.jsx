@@ -6,6 +6,7 @@ import {
   HiBookOpen,
   HiClipboardList,
   HiCalendar,
+  HiCheckCircle,
   HiChatAlt2,
   HiBell,
   HiUser,
@@ -18,9 +19,11 @@ import {
   HiFilter,
   HiRefresh,
   HiClock,
+  HiPlus,
 } from "react-icons/hi";
 import InstantMessaging from "../../components/InstantMessaging";
 import NotificationDropdown from "../../components/NotificationDropdown";
+import UserAvatar from "../../components/UserAvatar";
 import Footer from "../../components/Footer";
 import "./TeacherDashboard.css";
 import "./TeacherMessaging.css";
@@ -46,14 +49,43 @@ export default function TeacherMessaging({ handleLogout = () => {} }) {
   });
 
   useEffect(() => {
-    const storedUser = localStorage.getItem("user");
-    if (storedUser) {
-      try {
-        setUser(JSON.parse(storedUser));
-      } catch (err) {
-        console.error("Erreur parsing user", err);
+    const loadUserProfile = async () => {
+      // Charger depuis localStorage d'abord
+      const storedUser = localStorage.getItem("user");
+      if (storedUser) {
+        try {
+          setUser(JSON.parse(storedUser));
+        } catch (err) {
+          console.error("Erreur parsing user", err);
+        }
       }
-    }
+
+      // Charger le profil complet depuis l'API pour obtenir profile_image
+      try {
+        const token = localStorage.getItem("token");
+        if (token) {
+          const response = await fetch("http://localhost:5000/api/profile/me", {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          });
+
+          if (response.ok) {
+            const profileData = await response.json();
+            // Mettre à jour l'utilisateur avec les données du profil
+            setUser(prevUser => ({
+              ...prevUser,
+              ...profileData,
+              profile_image: profileData.profile_image
+            }));
+          }
+        }
+      } catch (error) {
+        console.error("Erreur chargement profil:", error);
+      }
+    };
+
+    loadUserProfile();
 
     // Simuler le chargement des statistiques
     // TODO: Remplacer par un vrai appel API
@@ -128,13 +160,13 @@ export default function TeacherMessaging({ handleLogout = () => {} }) {
   };
 
   const teacherMenuItems = [
-    { id: "home", label: "Accueil", icon: HiHome },
-    { id: "courses", label: "Mes Cours", icon: HiBookOpen },
-    { id: "assignments", label: "Quiz", icon: HiClipboardList },
-    { id: "calendar", label: "Planning", icon: HiCalendar },
-    { id: "messaging", label: "Messagerie", icon: HiChatAlt2 },
-    { id: "statistics", label: "Statistiques", icon: HiChartBar },
-    { id: "resources", label: "Ressources", icon: HiDocumentText },
+    { id: "home", label: "Accueil", icon: HiHome, path: "/enseignant/dashboard" },
+    { id: "courses", label: "Mes Cours", icon: HiBookOpen, path: "/enseignant/courses" },
+    { id: "assignments", label: "Quiz", icon: HiClipboardList, path: "/enseignant/assignments" },
+    { id: "planning", label: "Sessions", icon: HiCalendar, path: "/enseignant/planning" },
+    { id: "messaging", label: "Messagerie", icon: HiChatAlt2, path: "/enseignant/messaging" },
+    { id: "statistics", label: "Statistiques", icon: HiChartBar, path: "/enseignant/statistics" },
+    { id: "resources", label: "Ressources", icon: HiDocumentText, path: "/enseignant/resources" },
   ];
 
   return (
@@ -164,10 +196,10 @@ export default function TeacherMessaging({ handleLogout = () => {} }) {
                   if (item.id === "home") {
                     navigate("/enseignant/dashboard");
                   } else if (item.id === "courses") {
-                    navigate("/courses");
+                    navigate("/enseignant/courses");
                   } else if (item.id === "assignments") {
                     navigate("/enseignant/assignments");
-                  } else if (item.id === "calendar") {
+                  } else if (item.id === "planning") {
                     navigate("/enseignant/planning");
                   } else if (item.id === "messaging") {
                     navigate("/enseignant/messaging");
@@ -184,6 +216,26 @@ export default function TeacherMessaging({ handleLogout = () => {} }) {
             );
           })}
         </nav>
+
+        <div className="sidebar-quick-actions">
+          <div className="sidebar-section-title">Actions rapides</div>
+          <button className="sidebar-nav-item" onClick={() => navigate("/enseignant/courses")}>
+            <HiBookOpen className="sidebar-nav-icon" />
+            <span>Créer un cours</span>
+          </button>
+          <button className="sidebar-nav-item" onClick={() => navigate("/enseignant/planning")}>
+            <HiCalendar className="sidebar-nav-icon" />
+            <span>Planifier une session</span>
+          </button>
+          <button className="sidebar-nav-item" onClick={() => navigate("/enseignant/resources")}>
+            <HiDocumentText className="sidebar-nav-icon" />
+            <span>Voir les ressources</span>
+          </button>
+          <button className="sidebar-nav-item" onClick={() => navigate("/enseignant/statistics")}>
+            <HiChartBar className="sidebar-nav-icon" />
+            <span>Voir les statistiques</span>
+          </button>
+        </div>
 
         <div className="sidebar-footer">
           <button className="sidebar-nav-item logout-item" onClick={logoutAndRedirect}>
@@ -208,14 +260,24 @@ export default function TeacherMessaging({ handleLogout = () => {} }) {
           <div className="header-actions">
             <NotificationDropdown />
             <div className="header-user-menu">
-              <div className="header-user-avatar" onClick={toggleProfileMenu}>
-                <HiUser className="avatar-icon" />
-                <span className="avatar-initials">{getInitials()}</span>
-              </div>
+              <UserAvatar
+                firstName={user?.first_name}
+                lastName={user?.last_name}
+                profileImage={user?.profile_image}
+                size={40}
+                className="header-user-avatar"
+                onClick={toggleProfileMenu}
+              />
               {profileMenuOpen && (
                 <div className="header-profile-dropdown">
                   <div className="profile-dropdown-header">
-                    <div className="profile-dropdown-avatar">{getInitials()}</div>
+                    <UserAvatar
+                      firstName={user?.first_name}
+                      lastName={user?.last_name}
+                      profileImage={user?.profile_image}
+                      size={48}
+                      className="profile-dropdown-avatar"
+                    />
                     <div>
                       <p className="profile-dropdown-name">{getFullName()}</p>
                       <p className="profile-dropdown-email">{getEmail()}</p>

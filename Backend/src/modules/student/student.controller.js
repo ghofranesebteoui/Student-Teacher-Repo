@@ -1,4 +1,166 @@
 const { pool } = require("../../config/db");
+const {
+  createNotification,
+  notifyQuizResult,
+} = require("../notifications/notifications.service");
+
+// Récupérer les cours auxquels l'étudiant est inscrit
+exports.getStudentCourses = async (req, res) => {
+  try {
+    const [courses] = await pool.query(
+      `SELECT 
+        c.id, c.title, c.description, c.createdAt,
+        u.first_name, u.last_name,
+        ce.enrolled_at,
+        (SELECT COUNT(*) FROM course_contents WHERE course_id = c.id) as total_modules,
+        (SELECT COUNT(*) FROM course_contents cc 
+         LEFT JOIN student_progress sp ON cc.id = sp.content_id AND sp.student_id = ?
+         WHERE cc.course_id = c.id AND sp.completed = 1) as completed_modules
+       FROM course_enrollments ce
+       JOIN courses c ON ce.course_id = c.id
+       JOIN users u ON c.teacherId = u.id
+       WHERE ce.student_id = ? AND ce.status = 'active'
+       ORDER BY ce.enrolled_at DESC`,
+      [req.user.id, req.user.id]
+    );
+
+    // Calculer la progression pour chaque cours
+    const coursesWithProgress = courses.map((course) => ({
+      ...course,
+      progress:
+        course.total_modules > 0
+          ? Math.round((course.completed_modules / course.total_modules) * 100)
+          : 0,
+      instructor: `${course.first_name} ${course.last_name}`,
+    }));
+
+    res.json(coursesWithProgress);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Erreur serveur" });
+  }
+};
+
+// Récupérer les détails d'un cours pour un étudiant
+exports.getStudentCourseById = async (req, res) => {
+  try {
+    // Vérifier que l'étudiant est inscrit au cours
+    const [enrollment] = await pool.query(
+      `SELECT ce.id FROM course_enrollments ce
+       WHERE ce.student_id = ? AND ce.course_id = ? AND ce.status = 'active'`,
+      [req.user.id, req.params.id]
+    );
+
+    if (enrollment.length === 0) {
+      return res
+        .status(403)
+        .json({ message: "Vous n'êtes pas inscrit à ce cours" });
+    }
+
+    // Récupérer les détails du cours
+    const [courses] = await pool.query(
+      `SELECT c.*, u.first_name, u.last_name 
+       FROM courses c 
+       JOIN users u ON c.teacherId = u.id 
+       WHERE c.id = ?`,
+      [req.params.id]
+    );
+
+    if (courses.length === 0) {
+      return res.status(404).json({ message: "Cours non trouvé" });
+    }
+
+    const course = courses[0];
+
+    // Récupérer les contenus du cours
+    const [contents] = await pool.query(
+      `SELECT * FROM course_contents WHERE course_id = ? ORDER BY created_at ASC`,
+      [req.params.id]
+    );
+
+    res.json({ ...course, contents });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Erreur serveur" });
+  }
+};
+
+// Récupérer les questions de l'étudiant pour un cours
+exports.getStudentQuestions = async (req, res) => {
+  try {
+    const { courseId } = req.query;
+
+    let query = `
+      SELECT sq.*, c.title as course_title
+      FROM student_questions sq
+      JOIN courses c ON sq.course_id = c.id
+      WHERE sq.student_id = ?
+    `;
+
+    const params = [req.user.id];
+
+    if (courseId) {
+      query += ` AND sq.course_id = ?`;
+      params.push(courseId);
+    }
+
+    query += ` ORDER BY sq.created_at DESC`;
+
+    const [questions] = await pool.query(query, params);
+    res.json(questions);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Erreur serveur" });
+  }
+};
+
+// Poser une question
+exports.askQuestion = async (req, res) => {
+  try {
+    const { course_id, question_text } = req.body;
+
+    if (!course_id || !question_text) {
+      return res.status(400).json({ message: "Données manquantes" });
+    }
+
+    // Vérifier que l'étudiant est inscrit au cours
+    const [enrollment] = await pool.query(
+      `SELECT ce.id, c.teacherId FROM course_enrollments ce
+       JOIN courses c ON ce.course_id = c.id
+       WHERE ce.student_id = ? AND ce.course_id = ? AND ce.status = 'active'`,
+      [req.user.id, course_id]
+    );
+
+    if (enrollment.length === 0) {
+      return res
+        .status(403)
+        .json({ message: "Vous n'êtes pas inscrit à ce cours" });
+    }
+
+    const teacher_id = enrollment[0].teacherId;
+
+    // Créer la question
+    const [result] = await pool.query(
+      `INSERT INTO student_questions (student_id, teacher_id, course_id, question_text, status)
+       VALUES (?, ?, ?, ?, 'pending')`,
+      [req.user.id, teacher_id, course_id, question_text]
+    );
+
+    // Récupérer la question créée
+    const [newQuestion] = await pool.query(
+      `SELECT sq.*, c.title as course_title
+       FROM student_questions sq
+       JOIN courses c ON sq.course_id = c.id
+       WHERE sq.id = ?`,
+      [result.insertId]
+    );
+
+    res.status(201).json(newQuestion[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Erreur serveur" });
+  }
+};
 
 // Récupérer tous les quiz disponibles pour l'étudiant
 exports.getStudentQuizzes = async (req, res) => {
@@ -180,6 +342,32 @@ exports.submitQuiz = async (req, res) => {
       [studentId, quizId]
     );
 
+    // Récupérer les infos du quiz et notifier l'enseignant
+    const [quizInfo] = await pool.query(
+      `SELECT a.title, a.teacher_id, u.first_name, u.last_name 
+       FROM assignments a 
+       JOIN users u ON u.id = ?
+       WHERE a.id = ?`,
+      [studentId, quizId]
+    );
+
+    if (quizInfo.length > 0) {
+      const quiz = quizInfo[0];
+      // Notifier l'étudiant de son résultat
+      await notifyQuizResult(studentId, quiz.title, totalScore, totalPoints);
+
+      // Notifier l'enseignant
+      await createNotification(
+        quiz.teacher_id,
+        "success",
+        "Quiz complété",
+        `${quiz.first_name} ${quiz.last_name} a terminé le quiz "${
+          quiz.title
+        }" avec ${scorePercentage.toFixed(0)}%`,
+        "quiz"
+      );
+    }
+
     res.json({
       submissionId,
       score: scorePercentage.toFixed(2),
@@ -260,5 +448,131 @@ exports.getStudentBadges = async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: "Erreur serveur" });
+  }
+};
+
+// Récupérer tous les cours disponibles (pour inscription)
+exports.getAvailableCourses = async (req, res) => {
+  try {
+    const studentId = req.user.id;
+
+    const [courses] = await pool.query(
+      `SELECT 
+        c.id, 
+        c.title, 
+        c.description, 
+        c.createdAt,
+        u.id as teacher_id,
+        u.first_name as teacher_first_name, 
+        u.last_name as teacher_last_name,
+        (SELECT COUNT(DISTINCT student_id) FROM course_enrollments WHERE course_id = c.id AND status = 'active') as students_count,
+        (SELECT COUNT(*) FROM course_contents WHERE course_id = c.id) as modules_count,
+        (SELECT id FROM course_enrollments WHERE course_id = c.id AND student_id = ? AND status = 'active') as enrollment_id
+       FROM courses c
+       JOIN users u ON c.teacherId = u.id
+       ORDER BY c.createdAt DESC`,
+      [studentId]
+    );
+
+    // Marquer si l'étudiant est déjà inscrit
+    const coursesWithStatus = courses.map((course) => ({
+      ...course,
+      instructor: `${course.teacher_first_name} ${course.teacher_last_name}`,
+      is_enrolled: !!course.enrollment_id,
+    }));
+
+    res.json(coursesWithStatus);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Erreur serveur" });
+  }
+};
+
+// S'inscrire à un cours
+exports.enrollInCourse = async (req, res) => {
+  try {
+    const studentId = req.user.id;
+    const courseId = req.params.courseId;
+
+    // Vérifier que le cours existe
+    const [courses] = await pool.query(
+      `SELECT c.*, u.first_name, u.last_name 
+       FROM courses c 
+       JOIN users u ON c.teacherId = u.id 
+       WHERE c.id = ?`,
+      [courseId]
+    );
+
+    if (courses.length === 0) {
+      return res.status(404).json({ message: "Cours non trouvé" });
+    }
+
+    // Vérifier si déjà inscrit
+    const [existingEnrollment] = await pool.query(
+      `SELECT id, status FROM course_enrollments 
+       WHERE student_id = ? AND course_id = ?`,
+      [studentId, courseId]
+    );
+
+    if (existingEnrollment.length > 0) {
+      if (existingEnrollment[0].status === "active") {
+        return res
+          .status(400)
+          .json({ message: "Vous êtes déjà inscrit à ce cours" });
+      } else {
+        // Réactiver l'inscription
+        await pool.query(
+          `UPDATE course_enrollments SET status = 'active', enrolled_at = NOW() 
+           WHERE id = ?`,
+          [existingEnrollment[0].id]
+        );
+        return res.json({
+          message: "Inscription réactivée avec succès",
+          course: courses[0],
+        });
+      }
+    }
+
+    // Créer l'inscription
+    const [result] = await pool.query(
+      `INSERT INTO course_enrollments (student_id, course_id, status, enrolled_at)
+       VALUES (?, ?, 'active', NOW())`,
+      [studentId, courseId]
+    );
+
+    res.status(201).json({
+      message: "Inscription réussie",
+      enrollment_id: result.insertId,
+      course: {
+        ...courses[0],
+        instructor: `${courses[0].first_name} ${courses[0].last_name}`,
+      },
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Erreur lors de l'inscription" });
+  }
+};
+
+// Se désinscrire d'un cours
+exports.unenrollFromCourse = async (req, res) => {
+  try {
+    const studentId = req.user.id;
+    const courseId = req.params.courseId;
+
+    const [result] = await pool.query(
+      `UPDATE course_enrollments SET status = 'inactive' 
+       WHERE student_id = ? AND course_id = ? AND status = 'active'`,
+      [studentId, courseId]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ message: "Inscription non trouvée" });
+    }
+
+    res.json({ message: "Désinscription réussie" });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Erreur lors de la désinscription" });
   }
 };

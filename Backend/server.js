@@ -13,6 +13,9 @@ const assignmentRoutes = require("./src/modules/assignment/assignment.routes");
 const studentRoutes = require("./src/modules/student/student.routes");
 const messagingRoutes = require("./src/modules/messaging/messaging.routes");
 const notificationsRoutes = require("./src/modules/notifications/notifications.routes");
+const {
+  checkUpcomingDeadlines,
+} = require("./src/modules/notifications/notifications.service");
 const app = express();
 
 /* -------------------------------------------------
@@ -41,16 +44,21 @@ const app = express();
           imgSrc: ["'self'", "data:", "blob:"],
           connectSrc: ["'self'"],
           fontSrc: ["'self'"],
-          objectSrc: ["'none'"],
+          objectSrc: ["'self'"],
           mediaSrc: ["'self'", "blob:"],
           frameSrc: ["'self'"],
+          frameAncestors: ["'self'"],
         },
       },
     })
   );
   app.use(
     cors({
-      origin: "http://localhost:3000",
+      origin: [
+        "http://localhost:3000",
+        "http://localhost:3001",
+        "http://localhost:3002",
+      ],
       credentials: true,
       methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
       allowedHeaders: ["Content-Type", "Authorization"],
@@ -90,6 +98,40 @@ const app = express();
   // Servir les fichiers uploadés
   app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
+  // Route pour télécharger les fichiers avec le bon en-tête
+  app.get("/download/:filename", (req, res) => {
+    const filename = req.params.filename;
+    const filePath = path.join(__dirname, "uploads", filename);
+
+    // Vérifier si le fichier existe
+    if (!require("fs").existsSync(filePath)) {
+      return res.status(404).json({ message: "Fichier non trouvé" });
+    }
+
+    // Forcer le téléchargement
+    res.download(filePath, filename, (err) => {
+      if (err) {
+        console.error("Erreur téléchargement:", err);
+        res.status(500).json({ message: "Erreur lors du téléchargement" });
+      }
+    });
+  });
+
+  // Route spécifique pour les PDF avec les bons en-têtes
+  app.get("/uploads/:filename", (req, res, next) => {
+    const filename = req.params.filename;
+    const filePath = path.join(__dirname, "uploads", filename);
+
+    // Vérifier si c'est un PDF
+    if (filename.endsWith(".pdf")) {
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", "inline");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+    }
+
+    next();
+  });
+
   /* -------------------------------------------------
      5. 404 – must be *after* all routes
      ------------------------------------------------- */
@@ -121,5 +163,10 @@ const app = express();
     console.log(`Server running on port ${PORT}`);
     console.log(`Environment: ${process.env.NODE_ENV || "development"}`);
     console.log(`Health check: http://localhost:${PORT}/health`);
+
+    // Vérifier les deadlines au démarrage puis toutes les heures
+    checkUpcomingDeadlines();
+    setInterval(checkUpcomingDeadlines, 60 * 60 * 1000); // Toutes les heures
+    console.log(`[Notifications] Vérification des deadlines activée`);
   });
 })();

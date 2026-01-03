@@ -7,7 +7,14 @@ import {
   HiExclamationCircle,
   HiInformationCircle,
   HiClock,
+  HiRefresh,
+  HiAcademicCap,
+  HiBookOpen,
+  HiClipboardList,
+  HiChatAlt2,
+  HiCalendar,
 } from "react-icons/hi";
+import notificationService from "../services/notificationService";
 import "./NotificationDropdown.css";
 
 export default function NotificationDropdown() {
@@ -15,16 +22,40 @@ export default function NotificationDropdown() {
   const [isOpen, setIsOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [lastFetch, setLastFetch] = useState(null);
   const dropdownRef = useRef(null);
 
+  // Récupérer le rôle de l'utilisateur
+  const getUserRole = () => {
+    try {
+      const user = JSON.parse(localStorage.getItem("user") || "{}");
+      return user.role || "etudiant";
+    } catch {
+      return "etudiant";
+    }
+  };
+
+  // S'abonner au service de notifications centralisé
   useEffect(() => {
-    // Charger immédiatement les données de démonstration
-    const demoData = getDemoNotifications();
-    console.log("Chargement des notifications de démonstration:", demoData);
-    setNotifications(demoData);
-    setUnreadCount(3);
-    
-    // Fermer le dropdown si on clique à l'extérieur
+    const unsubscribe = notificationService.subscribe(({ notifications, unreadCount }) => {
+      setNotifications(notifications);
+      setUnreadCount(unreadCount);
+      setLastFetch(new Date());
+      setLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  // Fonction pour rafraîchir les notifications
+  const fetchNotifications = async (showLoading = true) => {
+    if (showLoading) setLoading(true);
+    await notificationService.refresh();
+  };
+
+  // Fermer le dropdown si on clique à l'extérieur
+  useEffect(() => {
     const handleClickOutside = (event) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
         setIsOpen(false);
@@ -35,87 +66,126 @@ export default function NotificationDropdown() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const fetchNotifications = async () => {
-    try {
-      const token = localStorage.getItem("token");
-      if (!token) {
-        // Pas de token, utiliser les données de démonstration
-        setNotifications(getDemoNotifications());
-        setUnreadCount(3);
-        return;
-      }
+  // Rafraîchir quand le dropdown s'ouvre
+  useEffect(() => {
+    if (isOpen) {
+      fetchNotifications(false);
+    }
+  }, [isOpen]);
 
-      const res = await fetch("http://localhost:5000/api/notifications", {
-        headers: {
-          "Authorization": `Bearer ${token}`,
-          "Content-Type": "application/json"
+  const getDemoNotifications = () => {
+    const role = getUserRole();
+    
+    if (role === "enseignant" || role === "teacher") {
+      return [
+        {
+          id: 1,
+          type: "success",
+          category: "quiz",
+          title: "Quiz complété",
+          message: "L'étudiant Ahmed Ben Ali a terminé le quiz 'Introduction à React' avec 85%",
+          time: "Il y a 5 minutes",
+          read: false
+        },
+        {
+          id: 2,
+          type: "info",
+          category: "message",
+          title: "Nouveau message",
+          message: "Vous avez reçu un nouveau message de Sarah Trabelsi",
+          time: "Il y a 1 heure",
+          read: false
+        },
+        {
+          id: 3,
+          type: "warning",
+          category: "course",
+          title: "Rappel de cours",
+          message: "Rappel: Cours de JavaScript prévu demain à 10h00",
+          time: "Il y a 2 heures",
+          read: false
+        },
+        {
+          id: 4,
+          type: "info",
+          category: "course",
+          title: "Cours publié",
+          message: "Le cours 'Node.js Avancé' a été publié avec succès",
+          time: "Il y a 1 jour",
+          read: true
         }
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        setNotifications(data.notifications || []);
-        setUnreadCount(data.unreadCount || 0);
-      } else {
-        // API échoue, utiliser les données de démonstration
-        console.log("API notifications non disponible, utilisation des données de démonstration");
-        setNotifications(getDemoNotifications());
-        setUnreadCount(3);
-      }
-    } catch (err) {
-      console.error("Erreur chargement notifications:", err);
-      // Utiliser des notifications de démonstration si l'API n'existe pas encore
-      setNotifications(getDemoNotifications());
-      setUnreadCount(3);
+      ];
+    } else {
+      return [
+        {
+          id: 1,
+          type: "info",
+          category: "course",
+          title: "Nouveau contenu disponible",
+          message: "Un nouveau module a été ajouté au cours 'React Avancé'",
+          time: "Il y a 10 minutes",
+          read: false
+        },
+        {
+          id: 2,
+          type: "warning",
+          category: "assignment",
+          title: "Devoir à rendre",
+          message: "Le devoir 'Projet JavaScript' doit être rendu dans 2 jours",
+          time: "Il y a 30 minutes",
+          read: false
+        },
+        {
+          id: 3,
+          type: "success",
+          category: "quiz",
+          title: "Résultat de quiz",
+          message: "Vous avez obtenu 90% au quiz 'HTML & CSS Basics'",
+          time: "Il y a 2 heures",
+          read: false
+        },
+        {
+          id: 4,
+          type: "info",
+          category: "message",
+          title: "Message de l'enseignant",
+          message: "Prof. Mohamed vous a envoyé un message",
+          time: "Il y a 5 heures",
+          read: true
+        },
+        {
+          id: 5,
+          type: "info",
+          category: "calendar",
+          title: "Examen programmé",
+          message: "Examen final de JavaScript le 15 janvier à 09h00",
+          time: "Il y a 1 jour",
+          read: true
+        }
+      ];
     }
   };
 
-  const getDemoNotifications = () => {
-    return [
-      {
-        id: 1,
-        type: "success",
-        title: "Quiz complété",
-        message: "L'étudiant Ahmed Ben Ali a terminé le quiz 'Introduction à React'",
-        time: "Il y a 5 minutes",
-        read: false
-      },
-      {
-        id: 2,
-        type: "info",
-        title: "Nouveau message",
-        message: "Vous avez reçu un nouveau message de Sarah Trabelsi",
-        time: "Il y a 1 heure",
-        read: false
-      },
-      {
-        id: 3,
-        type: "warning",
-        title: "Session planifiée",
-        message: "Rappel: Cours de JavaScript prévu demain à 10h00",
-        time: "Il y a 2 heures",
-        read: false
-      },
-      {
-        id: 4,
-        type: "info",
-        title: "Nouveau cours ajouté",
-        message: "Le cours 'Node.js Avancé' a été publié avec succès",
-        time: "Il y a 1 jour",
-        read: true
-      },
-      {
-        id: 5,
-        type: "success",
-        title: "Évaluation terminée",
-        message: "Toutes les évaluations du quiz 'CSS Flexbox' sont complétées",
-        time: "Il y a 2 jours",
-        read: true
+  const getIcon = (type, category) => {
+    // Icône basée sur la catégorie si disponible
+    if (category) {
+      switch (category) {
+        case "quiz":
+          return <HiClipboardList className="notif-icon quiz" />;
+        case "course":
+          return <HiBookOpen className="notif-icon course" />;
+        case "message":
+          return <HiChatAlt2 className="notif-icon message" />;
+        case "assignment":
+          return <HiAcademicCap className="notif-icon assignment" />;
+        case "calendar":
+          return <HiCalendar className="notif-icon calendar" />;
+        default:
+          break;
       }
-    ];
-  };
-
-  const getIcon = (type) => {
+    }
+    
+    // Fallback basé sur le type
     switch (type) {
       case "success":
         return <HiCheckCircle className="notif-icon success" />;
@@ -128,138 +198,72 @@ export default function NotificationDropdown() {
   };
 
   const markAsRead = async (notificationId) => {
-    try {
-      const token = localStorage.getItem("token");
-      await fetch(`http://localhost:5000/api/notifications/${notificationId}/read`, {
-        method: "PUT",
-        headers: {
-          "Authorization": `Bearer ${token}`,
-          "Content-Type": "application/json"
-        }
-      });
-
-      setNotifications(prev =>
-        prev.map(n => n.id === notificationId ? { ...n, read: true } : n)
-      );
-      setUnreadCount(prev => Math.max(0, prev - 1));
-    } catch (err) {
-      console.error("Erreur marquage notification:", err);
-      // Marquer localement même si l'API échoue
-      setNotifications(prev =>
-        prev.map(n => n.id === notificationId ? { ...n, read: true } : n)
-      );
-      setUnreadCount(prev => Math.max(0, prev - 1));
-    }
+    await notificationService.markAsRead(notificationId);
   };
 
   const markAllAsRead = async () => {
-    try {
-      const token = localStorage.getItem("token");
-      await fetch("http://localhost:5000/api/notifications/read-all", {
-        method: "PUT",
-        headers: {
-          "Authorization": `Bearer ${token}`,
-          "Content-Type": "application/json"
-        }
-      });
-
-      setNotifications(prev => prev.map(n => ({ ...n, read: true })));
-      setUnreadCount(0);
-    } catch (err) {
-      console.error("Erreur marquage toutes notifications:", err);
-      setNotifications(prev => prev.map(n => ({ ...n, read: true })));
-      setUnreadCount(0);
-    }
+    await notificationService.markAllAsRead();
   };
 
   const deleteNotification = async (notificationId) => {
-    try {
-      const token = localStorage.getItem("token");
-      await fetch(`http://localhost:5000/api/notifications/${notificationId}`, {
-        method: "DELETE",
-        headers: {
-          "Authorization": `Bearer ${token}`,
-          "Content-Type": "application/json"
-        }
-      });
+    await notificationService.deleteNotification(notificationId);
+  };
 
-      setNotifications(prev => prev.filter(n => n.id !== notificationId));
-    } catch (err) {
-      console.error("Erreur suppression notification:", err);
-      setNotifications(prev => prev.filter(n => n.id !== notificationId));
+  const getNotificationRoute = () => {
+    const role = getUserRole();
+    if (role === "enseignant" || role === "teacher") {
+      return "/enseignant/notifications";
+    } else if (role === "admin") {
+      return "/admin/notifications";
     }
+    return "/etudiant/notifications";
   };
 
   return (
-    <div className="notification-dropdown-container" ref={dropdownRef} style={{ position: 'relative' }}>
+    <div className="notification-dropdown-container" ref={dropdownRef}>
       <button
-        className="header-icon-btn header-notification-btn"
-        onClick={() => {
-          console.log("Bouton notification cliqué, isOpen:", !isOpen);
-          setIsOpen(!isOpen);
-        }}
-        style={{ position: 'relative' }}
+        className="header-icon-btn notification-bell-btn"
+        onClick={() => setIsOpen(!isOpen)}
+        aria-label="Notifications"
       >
         <HiBell />
         {unreadCount > 0 && (
-          <span className="header-notification-badge">{unreadCount}</span>
+          <span className="notification-badge">{unreadCount > 9 ? "9+" : unreadCount}</span>
         )}
       </button>
 
       {isOpen && (
-        <div className="notification-dropdown" style={{
-          position: 'absolute',
-          top: 'calc(100% + 10px)',
-          right: 0,
-          width: '400px',
-          background: 'white',
-          borderRadius: '16px',
-          boxShadow: '0 10px 40px rgba(0, 0, 0, 0.15)',
-          zIndex: 1000
-        }}>
-          <div className="notification-dropdown-header" style={{
-            padding: '1.25rem 1.5rem',
-            borderBottom: '1px solid #e5e7eb',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            background: '#f9fafb'
-          }}>
-            <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700, color: '#1f2937' }}>
-              Notifications
-            </h3>
-            {unreadCount > 0 && (
+        <div className="notification-dropdown">
+          <div className="notification-dropdown-header">
+            <h3>Notifications</h3>
+            <div className="notification-header-actions">
               <button
-                className="mark-all-read-btn"
-                onClick={markAllAsRead}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: '#7c3aed',
-                  fontSize: '0.85rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  padding: '0.5rem 0.75rem',
-                  borderRadius: '8px'
-                }}
+                className="refresh-btn"
+                onClick={() => fetchNotifications()}
+                disabled={loading}
+                title="Rafraîchir"
               >
-                Tout marquer comme lu
+                <HiRefresh className={loading ? "spinning" : ""} />
               </button>
-            )}
+              {unreadCount > 0 && (
+                <button className="mark-all-read-btn" onClick={markAllAsRead}>
+                  Tout marquer lu
+                </button>
+              )}
+            </div>
           </div>
 
-          <div className="notification-list" style={{
-            maxHeight: '450px',
-            overflowY: 'auto'
-          }}>
-            {notifications.length === 0 ? (
-              <div className="no-notifications" style={{
-                padding: '3rem 2rem',
-                textAlign: 'center',
-                color: '#9ca3af'
-              }}>
-                <HiBell className="empty-icon" style={{ fontSize: '3rem', marginBottom: '1rem', opacity: 0.5 }} />
-                <p style={{ margin: 0, fontSize: '0.95rem' }}>Aucune notification pour le moment</p>
+          <div className="notification-list">
+            {loading && notifications.length === 0 ? (
+              <div className="notification-loading">
+                <div className="loading-spinner"></div>
+                <p>Chargement...</p>
+              </div>
+            ) : notifications.length === 0 ? (
+              <div className="no-notifications">
+                <HiBell className="empty-icon" />
+                <p>Aucune notification</p>
+                <span>Vous êtes à jour !</span>
               </div>
             ) : (
               notifications.map((notif) => (
@@ -267,46 +271,17 @@ export default function NotificationDropdown() {
                   key={notif.id}
                   className={`notification-item ${!notif.read ? "unread" : ""}`}
                   onClick={() => !notif.read && markAsRead(notif.id)}
-                  style={{
-                    padding: '1rem 1.5rem',
-                    borderBottom: '1px solid #f3f4f6',
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: '0.75rem',
-                    cursor: 'pointer',
-                    background: !notif.read ? '#f3e8ff' : 'white',
-                    position: 'relative'
-                  }}
                 >
-                  {!notif.read && (
-                    <div style={{
-                      position: 'absolute',
-                      left: 0,
-                      top: 0,
-                      bottom: 0,
-                      width: '4px',
-                      background: '#7c3aed'
-                    }} />
-                  )}
-                  <div className="notification-content" style={{ display: 'flex', gap: '0.75rem', flex: 1 }}>
-                    {getIcon(notif.type)}
-                    <div className="notification-text" style={{ flex: 1 }}>
-                      <h4 style={{ margin: '0 0 0.25rem', fontSize: '0.95rem', fontWeight: 600, color: '#1f2937' }}>
-                        {notif.title}
-                      </h4>
-                      <p style={{ margin: '0 0 0.5rem', fontSize: '0.875rem', color: '#6b7280', lineHeight: 1.4 }}>
-                        {notif.message}
-                      </p>
-                      <span className="notification-time" style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '0.25rem',
-                        fontSize: '0.75rem',
-                        color: '#9ca3af'
-                      }}>
-                        <HiClock /> {notif.time}
-                      </span>
-                    </div>
+                  {!notif.read && <div className="unread-indicator" />}
+                  <div className="notification-icon-wrapper">
+                    {getIcon(notif.type, notif.category)}
+                  </div>
+                  <div className="notification-content">
+                    <h4>{notif.title}</h4>
+                    <p>{notif.message}</p>
+                    <span className="notification-time">
+                      <HiClock /> {notif.time}
+                    </span>
                   </div>
                   <button
                     className="delete-notification-btn"
@@ -314,14 +289,7 @@ export default function NotificationDropdown() {
                       e.stopPropagation();
                       deleteNotification(notif.id);
                     }}
-                    style={{
-                      background: 'transparent',
-                      border: 'none',
-                      color: '#9ca3af',
-                      cursor: 'pointer',
-                      padding: '0.25rem',
-                      borderRadius: '6px'
-                    }}
+                    title="Supprimer"
                   >
                     <HiX />
                   </button>
@@ -331,26 +299,18 @@ export default function NotificationDropdown() {
           </div>
 
           {notifications.length > 0 && (
-            <div className="notification-dropdown-footer" style={{
-              padding: '1rem 1.5rem',
-              borderTop: '1px solid #e5e7eb',
-              background: '#f9fafb'
-            }}>
-              <button className="view-all-btn" style={{
-                width: '100%',
-                padding: '0.75rem',
-                background: 'transparent',
-                border: '1px solid #e5e7eb',
-                borderRadius: '10px',
-                color: '#6b7280',
-                fontWeight: 600,
-                fontSize: '0.9rem',
-                cursor: 'pointer'
-              }}
-              onClick={() => {
-                setIsOpen(false);
-                navigate('/enseignant/notifications');
-              }}
+            <div className="notification-dropdown-footer">
+              {lastFetch && (
+                <span className="last-update">
+                  Mis à jour: {lastFetch.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+                </span>
+              )}
+              <button 
+                className="view-all-notifications-btn"
+                onClick={() => {
+                  setIsOpen(false);
+                  navigate(getNotificationRoute());
+                }}
               >
                 Voir toutes les notifications
               </button>

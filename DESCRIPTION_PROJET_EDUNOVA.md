@@ -90,9 +90,8 @@ Frontend/
 
 - Consulter les cours inscrits
 - Passer des quiz
-- Soumettre des devoirs
 - Voir ses notes et badges
-- Poser des questions aux enseignants
+- Poser des questions aux enseignants sur les cours 
 - Messagerie avec enseignants
 
 ### 2. **Enseignant** (`enseignant`)

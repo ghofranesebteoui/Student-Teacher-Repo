@@ -10,6 +10,7 @@ import {
 } from "react-icons/hi";
 import Footer from "../../components/Footer";
 import NotificationDropdown from "../../components/NotificationDropdown";
+import UserAvatar from "../../components/UserAvatar";
 import "./TeacherProfile.css";
 import "./TeacherDashboard.css";
 
@@ -54,9 +55,9 @@ export default function TeacherProfile() {
 
   const teacherMenuItems = [
     { id: "home", label: "Accueil", icon: HiHome, path: "/enseignant/dashboard" },
-    { id: "courses", label: "Mes Cours", icon: HiBookOpen, path: "/courses" },
+    { id: "courses", label: "Mes Cours", icon: HiBookOpen, path: "/enseignant/courses" },
     { id: "assignments", label: "Quiz", icon: HiClipboardList, path: "/enseignant/assignments" },
-    { id: "calendar", label: "Planning", icon: HiCalendar, path: "/enseignant/planning" },
+    { id: "planning", label: "Sessions", icon: HiCalendar, path: "/enseignant/planning" },
     { id: "messaging", label: "Messagerie", icon: HiChatAlt2, path: "/enseignant/messaging" },
     { id: "statistics", label: "Statistiques", icon: HiChartBar, path: "/enseignant/statistics" },
     { id: "resources", label: "Ressources", icon: HiDocumentText, path: "/enseignant/resources" },
@@ -136,9 +137,23 @@ export default function TeacherProfile() {
         setProfileMenuOpen(false);
       }
     };
+    
+    const handleClickOutside = (event) => {
+      // Fermer le menu profil en cliquant ailleurs
+      const profileMenu = document.querySelector(".header-user-menu");
+      if (profileMenu && !profileMenu.contains(event.target) && profileMenuOpen) {
+        setProfileMenuOpen(false);
+      }
+    };
+    
     window.addEventListener("keydown", handleEsc);
-    return () => window.removeEventListener("keydown", handleEsc);
-  }, []);
+    document.addEventListener("mousedown", handleClickOutside);
+    
+    return () => {
+      window.removeEventListener("keydown", handleEsc);
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [profileMenuOpen]);
 
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
   const toggleProfileMenu = () => setProfileMenuOpen(!profileMenuOpen);
@@ -147,11 +162,6 @@ export default function TeacherProfile() {
     localStorage.removeItem("user");
     localStorage.removeItem("token");
     navigate("/login");
-  };
-
-  const getInitials = () => {
-    if (!user) return "EN";
-    return `${(user.first_name || "").charAt(0)}${(user.last_name || "").charAt(0)}`.toUpperCase();
   };
 
   const getFullName = () => {
@@ -460,14 +470,24 @@ export default function TeacherProfile() {
               <NotificationDropdown />
               
               <div className="header-user-menu">
-                <div className="header-user-avatar" onClick={toggleProfileMenu}>
-                  <HiUser className="avatar-icon" />
-                  <span className="avatar-initials">{getInitials()}</span>
-                </div>
+                <UserAvatar
+                  firstName={user?.first_name}
+                  lastName={user?.last_name}
+                  profileImage={profileImage}
+                  size={40}
+                  className="header-user-avatar"
+                  onClick={toggleProfileMenu}
+                />
                 {profileMenuOpen && (
                   <div className="header-profile-dropdown">
                     <div className="profile-dropdown-header">
-                      <div className="profile-dropdown-avatar">{getInitials()}</div>
+                      <UserAvatar
+                        firstName={user?.first_name}
+                        lastName={user?.last_name}
+                        profileImage={profileImage}
+                        size={48}
+                        className="profile-dropdown-avatar"
+                      />
                       <div>
                         <p className="profile-dropdown-name">{getFullName()}</p>
                         <p className="profile-dropdown-email">{getEmail()}</p>

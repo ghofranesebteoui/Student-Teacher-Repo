@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
-import { HiPaperAirplane, HiX, HiUser, HiClock } from "react-icons/hi";
+import { HiPaperAirplane, HiX, HiUser, HiClock, HiPlus, HiAcademicCap } from "react-icons/hi";
 import { messagingService } from "../services/messagingService";
+import UserAvatar from "./UserAvatar";
 import "./InstantMessaging.css";
 
 export default function InstantMessaging({ user }) {
@@ -10,9 +11,14 @@ export default function InstantMessaging({ user }) {
   const [newMessage, setNewMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [showNewConversation, setShowNewConversation] = useState(false);
+  const [teachers, setTeachers] = useState([]);
+  const [loadingTeachers, setLoadingTeachers] = useState(false);
   const messagesEndRef = useRef(null);
   const messageInputRef = useRef(null);
   const messagesContainerRef = useRef(null);
+
+  const isStudent = user?.role === 'etudiant' || user?.role === 'étudiant' || user?.role === 'student';
 
   // Charger les conversations
   useEffect(() => {
@@ -64,6 +70,59 @@ export default function InstantMessaging({ user }) {
     }
   };
 
+  // Charger les enseignants pour les étudiants
+  const loadTeachers = async () => {
+    if (!isStudent) return;
+    setLoadingTeachers(true);
+    try {
+      const data = await messagingService.getMyTeachers();
+      // Les enseignants sont déjà uniques grâce au GROUP BY côté backend
+      // course_titles contient la liste des cours séparés par ', '
+      setTeachers(data);
+    } catch (err) {
+      console.error("Erreur chargement enseignants:", err);
+    } finally {
+      setLoadingTeachers(false);
+    }
+  };
+
+  const handleNewConversation = () => {
+    setShowNewConversation(true);
+    if (isStudent) {
+      loadTeachers();
+    }
+  };
+
+  const startConversationWithTeacher = async (teacher) => {
+    try {
+      // Si une conversation existe déjà, la sélectionner
+      if (teacher.conversation_id) {
+        const existingConv = conversations.find(c => c.id === teacher.conversation_id);
+        if (existingConv) {
+          setSelectedConversation(existingConv);
+          setShowNewConversation(false);
+          return;
+        }
+      }
+      
+      // Créer une nouvelle conversation - prendre le premier course_id
+      const courseId = teacher.course_ids ? teacher.course_ids.split(',')[0] : null;
+      const newConv = await messagingService.createConversation(teacher.id, null, courseId);
+      await loadConversations();
+      setSelectedConversation({
+        ...newConv,
+        first_name: teacher.first_name,
+        last_name: teacher.last_name,
+        email: teacher.email,
+        teacher_id: teacher.id
+      });
+      setShowNewConversation(false);
+    } catch (err) {
+      console.error("Erreur création conversation:", err);
+      alert("Erreur lors de la création de la conversation");
+    }
+  };
+
   const loadMessages = async (conversationId) => {
     try {
       const data = await messagingService.getMessages(conversationId);
@@ -89,9 +148,17 @@ export default function InstantMessaging({ user }) {
     setSending(true);
     
     try {
+      // Déterminer le receiver_id selon le rôle
+      let receiverId;
+      if (isStudent) {
+        receiverId = selectedConversation.teacher_id;
+      } else {
+        receiverId = selectedConversation.student_id;
+      }
+      
       const message = await messagingService.sendMessage(
         selectedConversation.id,
-        selectedConversation.student_id,
+        receiverId,
         newMessage.trim()
       );
       
@@ -158,13 +225,148 @@ export default function InstantMessaging({ user }) {
         <div className="conversations-list">
           <div className="conversations-header">
             <h3>Messages</h3>
-            <span className="conversations-count">{conversations.length}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <span className="conversations-count">{conversations.length}</span>
+              {isStudent && (
+                <button 
+                  className="new-conversation-btn"
+                  onClick={handleNewConversation}
+                  title="Nouvelle conversation"
+                  style={{
+                    background: 'linear-gradient(135deg, #7c3aed 0%, #a855f7 100%)',
+                    border: 'none',
+                    borderRadius: '8px',
+                    padding: '0.4rem 0.6rem',
+                    color: 'white',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.25rem',
+                    fontSize: '0.8rem'
+                  }}
+                >
+                  <HiPlus />
+                </button>
+              )}
+            </div>
           </div>
+          
+          {/* Panel nouvelle conversation pour étudiants */}
+          {showNewConversation && isStudent && (
+            <div className="new-conversation-panel" style={{
+              padding: '1rem',
+              background: '#f8fafc',
+              borderBottom: '1px solid #e2e8f0'
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+                <h4 style={{ fontSize: '0.9rem', fontWeight: '600', color: '#1e293b' }}>
+                  Contacter un enseignant
+                </h4>
+                <button 
+                  onClick={() => setShowNewConversation(false)}
+                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}
+                >
+                  <HiX />
+                </button>
+              </div>
+              
+              {loadingTeachers ? (
+                <p style={{ fontSize: '0.85rem', color: '#64748b', textAlign: 'center' }}>Chargement...</p>
+              ) : teachers.length === 0 ? (
+                <p style={{ fontSize: '0.85rem', color: '#64748b', textAlign: 'center' }}>
+                  Inscrivez-vous à des cours pour contacter des enseignants
+                </p>
+              ) : (
+                <div style={{ 
+                  display: 'flex', 
+                  flexDirection: 'column', 
+                  gap: '0.5rem',
+                  maxHeight: '300px',
+                  overflowY: 'auto',
+                  paddingRight: '0.5rem'
+                }}>
+                  {teachers.map((teacher) => (
+                    <div
+                      key={teacher.id}
+                      onClick={() => startConversationWithTeacher(teacher)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.75rem',
+                        padding: '0.75rem',
+                        background: 'white',
+                        borderRadius: '8px',
+                        cursor: 'pointer',
+                        border: '1px solid #e2e8f0',
+                        transition: 'all 0.2s'
+                      }}
+                      onMouseOver={(e) => e.currentTarget.style.borderColor = '#7c3aed'}
+                      onMouseOut={(e) => e.currentTarget.style.borderColor = '#e2e8f0'}
+                    >
+                      <UserAvatar
+                        firstName={teacher.first_name}
+                        lastName={teacher.last_name}
+                        profileImage={teacher.profile_image}
+                        size={40}
+                      />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <p style={{ fontWeight: '500', fontSize: '0.9rem', color: '#1e293b' }}>
+                          {teacher.first_name} {teacher.last_name}
+                        </p>
+                        <p style={{ 
+                          fontSize: '0.75rem', 
+                          color: '#64748b', 
+                          display: 'flex', 
+                          alignItems: 'center', 
+                          gap: '0.25rem',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap'
+                        }}>
+                          <HiAcademicCap style={{ flexShrink: 0 }} /> 
+                          {teacher.course_titles || 'Aucun cours'}
+                        </p>
+                      </div>
+                      {teacher.conversation_id && (
+                        <span style={{
+                          fontSize: '0.7rem',
+                          background: '#ddd6fe',
+                          color: '#7c3aed',
+                          padding: '0.2rem 0.5rem',
+                          borderRadius: '4px',
+                          flexShrink: 0
+                        }}>
+                          Existante
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           
           {conversations.length === 0 ? (
             <div className="empty-conversations">
               <HiUser className="empty-icon" />
               <p>Aucune conversation</p>
+              {isStudent && (
+                <button 
+                  onClick={handleNewConversation}
+                  style={{
+                    marginTop: '0.75rem',
+                    background: 'linear-gradient(135deg, #7c3aed 0%, #a855f7 100%)',
+                    border: 'none',
+                    borderRadius: '8px',
+                    padding: '0.5rem 1rem',
+                    color: 'white',
+                    cursor: 'pointer',
+                    fontSize: '0.85rem'
+                  }}
+                >
+                  Contacter un enseignant
+                </button>
+              )}
             </div>
           ) : (
             <div className="conversations-items">
@@ -176,9 +378,13 @@ export default function InstantMessaging({ user }) {
                   }`}
                   onClick={() => setSelectedConversation(conv)}
                 >
-                  <div className="conversation-avatar">
-                    {conv.first_name?.charAt(0)}{conv.last_name?.charAt(0)}
-                  </div>
+                  <UserAvatar
+                    firstName={conv.first_name}
+                    lastName={conv.last_name}
+                    profileImage={conv.profile_image}
+                    size={48}
+                    className="conversation-avatar"
+                  />
                   <div className="conversation-info">
                     <div className="conversation-header-row">
                       <span className="conversation-name">
@@ -209,17 +415,20 @@ export default function InstantMessaging({ user }) {
             <div className="no-conversation-selected">
               <HiUser className="empty-icon-large" />
               <p>Sélectionnez une conversation</p>
-              <span>Choisissez un étudiant pour commencer à discuter</span>
+              <span>{isStudent ? "Choisissez un enseignant pour commencer à discuter" : "Choisissez un étudiant pour commencer à discuter"}</span>
             </div>
           ) : (
             <>
               {/* Header de la conversation */}
               <div className="messages-header">
                 <div className="messages-header-info">
-                  <div className="messages-avatar">
-                    {selectedConversation.first_name?.charAt(0)}
-                    {selectedConversation.last_name?.charAt(0)}
-                  </div>
+                  <UserAvatar
+                    firstName={selectedConversation.first_name}
+                    lastName={selectedConversation.last_name}
+                    profileImage={selectedConversation.profile_image}
+                    size={48}
+                    className="messages-avatar"
+                  />
                   <div>
                     <h4>
                       {selectedConversation.first_name}{" "}

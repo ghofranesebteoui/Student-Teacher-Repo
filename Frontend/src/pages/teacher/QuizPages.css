@@ -592,9 +592,10 @@
 /* === CREATE QUIZ PAGE === */
 
 .create-quiz-container {
-  max-width: 900px;
-  margin: 0 auto;
-  padding: 2rem;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
 }
 
 .create-quiz-header {
@@ -1050,9 +1051,10 @@
 /* === QUIZ RESULTS PAGE (New Styles) === */
 
 .quiz-results-container {
-  max-width: 1100px;
-  margin: 0 auto;
-  padding: 2rem;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 1.5rem;

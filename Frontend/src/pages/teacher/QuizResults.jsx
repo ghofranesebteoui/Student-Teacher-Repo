@@ -20,10 +20,13 @@ import {
   HiX,
   HiLogout,
   HiDocumentText,
+  HiPlus,
 } from "react-icons/hi";
 import { teacherQuizService } from "../../services/quizService";
 import Footer from "../../components/Footer";
-import "./TeacherCourseDetail.css";
+import NotificationDropdown from "../../components/NotificationDropdown";
+import UserAvatar from "../../components/UserAvatar";
+import "./TeacherDashboard.css";
 import "./QuizPages.css";
 import "../dashboard-base.css";
 
@@ -51,17 +54,41 @@ export default function QuizResults() {
   };
 
   useEffect(() => {
-    loadQuiz();
-    
-    // Récupérer l'utilisateur
-    const storedUser = localStorage.getItem("user");
-    if (storedUser) {
-      try {
-        setUser(JSON.parse(storedUser));
-      } catch (err) {
-        console.error("Erreur parsing user", err);
+    const loadUserProfile = async () => {
+      const storedUser = localStorage.getItem("user");
+      if (storedUser) {
+        try {
+          setUser(JSON.parse(storedUser));
+        } catch (err) {
+          console.error("Erreur parsing user", err);
+        }
       }
-    }
+
+      try {
+        const token = localStorage.getItem("token");
+        if (token) {
+          const response = await fetch("http://localhost:5000/api/profile/me", {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          });
+
+          if (response.ok) {
+            const profileData = await response.json();
+            setUser(prevUser => ({
+              ...prevUser,
+              ...profileData,
+              profile_image: profileData.profile_image
+            }));
+          }
+        }
+      } catch (error) {
+        console.error("Erreur chargement profil:", error);
+      }
+    };
+
+    loadUserProfile();
+    loadQuiz(); // Charger le quiz au montage du composant
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
@@ -74,6 +101,7 @@ export default function QuizResults() {
     };
     window.addEventListener("keydown", handleEsc);
     return () => window.removeEventListener("keydown", handleEsc);
+  
   }, []);
 
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
@@ -99,9 +127,9 @@ export default function QuizResults() {
 
   const teacherMenuItems = [
     { id: "home", label: "Accueil", icon: HiHome, path: "/enseignant/dashboard" },
-    { id: "courses", label: "Mes Cours", icon: HiBookOpen, path: "/courses" },
+    { id: "courses", label: "Mes Cours", icon: HiBookOpen, path: "/enseignant/courses" },
     { id: "assignments", label: "Quiz", icon: HiClipboardList, path: "/enseignant/assignments" },
-    { id: "calendar", label: "Planning", icon: HiCalendar, path: "/enseignant/planning" },
+    { id: "planning", label: "Sessions", icon: HiCalendar, path: "/enseignant/planning" },
     { id: "messaging", label: "Messagerie", icon: HiChatAlt2, path: "/enseignant/messaging" },
     { id: "statistics", label: "Statistiques", icon: HiChartBar, path: "/enseignant/statistics" },
     { id: "resources", label: "Ressources", icon: HiDocumentText, path: "/enseignant/resources" },
@@ -185,6 +213,26 @@ export default function QuizResults() {
           })}
         </nav>
 
+        <div className="sidebar-quick-actions">
+          <div className="sidebar-section-title">Actions rapides</div>
+          <button className="sidebar-nav-item" onClick={() => { setSidebarOpen(false); navigate("/enseignant/courses"); }}>
+            <HiPlus className="sidebar-nav-icon" />
+            <span>Créer un cours</span>
+          </button>
+          <button className="sidebar-nav-item" onClick={() => { setSidebarOpen(false); navigate("/enseignant/planning"); }}>
+            <HiCalendar className="sidebar-nav-icon" />
+            <span>Planifier une session</span>
+          </button>
+          <button className="sidebar-nav-item" onClick={() => { setSidebarOpen(false); navigate("/enseignant/resources"); }}>
+            <HiDocumentText className="sidebar-nav-icon" />
+            <span>Voir les ressources</span>
+          </button>
+          <button className="sidebar-nav-item" onClick={() => { setSidebarOpen(false); navigate("/enseignant/statistics"); }}>
+            <HiChartBar className="sidebar-nav-icon" />
+            <span>Voir les statistiques</span>
+          </button>
+        </div>
+
         <div className="sidebar-footer">
           <button className="sidebar-nav-item logout-item" onClick={logoutAndRedirect}>
             <HiLogout className="sidebar-nav-icon" />
@@ -207,19 +255,27 @@ export default function QuizResults() {
             </div>
             
             <div className="header-actions">
-              <button className="header-icon-btn header-notification-btn">
-                <HiBell />
-              </button>
+              <NotificationDropdown />
               
               <div className="header-user-menu">
-                <div className="header-user-avatar" onClick={toggleProfileMenu}>
-                  <HiUser className="avatar-icon" />
-                  <span className="avatar-initials">{getInitials()}</span>
-                </div>
+                <UserAvatar
+                  firstName={user?.first_name}
+                  lastName={user?.last_name}
+                  profileImage={user?.profile_image}
+                  size={40}
+                  className="header-user-avatar"
+                  onClick={toggleProfileMenu}
+                />
                 {profileMenuOpen && (
                   <div className="header-profile-dropdown">
                     <div className="profile-dropdown-header">
-                      <div className="profile-dropdown-avatar">{getInitials()}</div>
+                      <UserAvatar
+                        firstName={user?.first_name}
+                        lastName={user?.last_name}
+                        profileImage={user?.profile_image}
+                        size={48}
+                        className="profile-dropdown-avatar"
+                      />
                       <div>
                         <p className="profile-dropdown-name">{getFullName()}</p>
                         <p className="profile-dropdown-email">{getEmail()}</p>
@@ -246,6 +302,43 @@ export default function QuizResults() {
     <div className="course-detail-wrapper" style={{ background: "transparent", minHeight: "auto" }}>
       <main className="course-detail-main" style={{ padding: "2rem 0" }}>
         <div className="quiz-results-container">
+          {/* Bouton retour */}
+          <button 
+            className="back-button"
+            onClick={() => navigate("/enseignant/assignments")}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "0.5rem",
+              padding: "0.75rem 1.25rem",
+              background: "white",
+              border: "2px solid #e5e7eb",
+              borderRadius: "0.75rem",
+              color: "#6b7280",
+              fontSize: "0.95rem",
+              fontWeight: "500",
+              cursor: "pointer",
+              transition: "all 0.2s ease",
+              marginBottom: "1.5rem",
+              width: "fit-content"
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = "linear-gradient(135deg, #f3e8ff, #e9d5ff)";
+              e.currentTarget.style.borderColor = "#7c3aed";
+              e.currentTarget.style.color = "#7c3aed";
+              e.currentTarget.style.transform = "translateX(-4px)";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = "white";
+              e.currentTarget.style.borderColor = "#e5e7eb";
+              e.currentTarget.style.color = "#6b7280";
+              e.currentTarget.style.transform = "translateX(0)";
+            }}
+          >
+            <HiArrowLeft style={{ fontSize: "1.25rem" }} />
+            <span>Retour aux quiz</span>
+          </button>
+
           {/* Quiz Info */}
           <div className="quiz-info-card">
             <div className="quiz-info-content">
@@ -258,9 +351,7 @@ export default function QuizResults() {
                 {quiz.due_date && <span><HiClock /> Échéance: {new Date(quiz.due_date).toLocaleDateString("fr-FR")}</span>}
               </div>
             </div>
-            <button onClick={loadQuiz} className="btn-refresh">
-              <HiRefresh /> Actualiser
-            </button>
+            
           </div>
 
           {/* Stats Grid */}

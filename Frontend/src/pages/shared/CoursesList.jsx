@@ -3,12 +3,19 @@ import { useNavigate } from "react-router-dom";
 import {
   HiPlus, HiPencil, HiTrash, HiEye, HiX, HiFolder,
   HiArrowLeft, HiAcademicCap, HiSearch, HiLink, HiUpload,
-  HiMenu, HiHome, HiBookOpen, HiClipboardList, HiCalendar,
-  HiChatAlt2, HiBell, HiUser, HiLogout, HiChartBar, HiDocumentText
+  HiMenu, HiHome, HiBookOpen, HiClipboardList, HiCheckCircle,
+  HiChatAlt2, HiBell, HiUser, HiLogout, HiChartBar, HiDocumentText,
+  HiUserGroup, HiClock, HiFilter, HiViewGrid, HiViewList,
+  HiSortAscending, HiCalendar, HiSparkles
 } from "react-icons/hi";
 import { courseService } from "../../services/courseService";
 import Footer from "../../components/Footer";
+import NotificationDropdown from "../../components/NotificationDropdown";
+import UserAvatar from "../../components/UserAvatar";
 import "../dashboard-base.css";
+import "./CoursesList.css";
+
+const API_URL = process.env.REACT_APP_API_URL?.replace('/api', '') || "http://localhost:5000";
 
 export default function CoursesList() {
   const navigate = useNavigate();
@@ -36,19 +43,68 @@ export default function CoursesList() {
   // États recherche
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
+  const [viewMode, setViewMode] = useState("grid"); // "grid" ou "list"
+  const [sortBy, setSortBy] = useState("recent"); // "recent", "name", "students"
+
+  // Fonction pour obtenir l'URL complète de l'image de profil
+  const getProfileImageUrl = (profileImage) => {
+    if (!profileImage) return null;
+    // Si l'URL commence par http, c'est déjà une URL complète
+    if (profileImage.startsWith('http')) {
+      console.log('Profile image URL (complete):', profileImage);
+      return profileImage;
+    }
+    // Sinon, préfixer avec l'URL du backend
+    const fullUrl = `${API_URL}/${profileImage}`;
+    console.log('Profile image URL (prefixed):', fullUrl);
+    return fullUrl;
+  };
 
   useEffect(() => {
     fetchCourses();
     
-    // Récupérer l'utilisateur
-    const storedUser = localStorage.getItem("user");
-    if (storedUser) {
-      try {
-        setUser(JSON.parse(storedUser));
-      } catch (err) {
-        console.error("Erreur parsing user", err);
+    const loadUserProfile = async () => {
+      // Charger depuis localStorage d'abord
+      const storedUser = localStorage.getItem("user");
+      if (storedUser) {
+        try {
+          const parsed = JSON.parse(storedUser);
+          console.log('User from localStorage:', parsed);
+          setUser(parsed);
+        } catch (err) {
+          console.error("Erreur parsing user", err);
+        }
       }
-    }
+
+      // Charger le profil complet depuis l'API pour obtenir profile_image
+      try {
+        const token = localStorage.getItem("token");
+        if (token) {
+          const response = await fetch("http://localhost:5000/api/profile/me", {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          });
+
+          if (response.ok) {
+            const profileData = await response.json();
+            console.log('Profile data loaded:', profileData);
+            console.log('Profile image URL:', profileData.profile_image);
+            const updatedUser = {
+              ...storedUser ? JSON.parse(storedUser) : {},
+              ...profileData,
+              profile_image: profileData.profile_image
+            };
+            console.log('Updated user state:', updatedUser);
+            setUser(updatedUser);
+          }
+        }
+      } catch (error) {
+        console.error("Erreur chargement profil:", error);
+      }
+    };
+
+    loadUserProfile();
   }, []);
 
   useEffect(() => {
@@ -125,32 +181,42 @@ export default function CoursesList() {
     if (role === "enseignant" || role === "teacher") {
       return [
         { id: "home", label: "Accueil", icon: HiHome, path: "/enseignant/dashboard" },
-        { id: "courses", label: "Mes Cours", icon: HiBookOpen, path: "/courses" },
+        { id: "courses", label: "Mes Cours", icon: HiBookOpen, path: "/enseignant/courses" },
         { id: "assignments", label: "Quiz", icon: HiClipboardList, path: "/enseignant/assignments" },
-        { id: "calendar", label: "Planning", icon: HiCalendar, path: "/enseignant/planning" },
+        { id: "todos", label: "To-Do Liste", icon: HiCheckCircle, path: "/enseignant/todos" },
         { id: "messaging", label: "Messagerie", icon: HiChatAlt2, path: "/enseignant/messaging" },
         { id: "statistics", label: "Statistiques", icon: HiChartBar, path: "/enseignant/statistics" },
         { id: "resources", label: "Ressources", icon: HiDocumentText, path: "/enseignant/resources" },
       ];
     } else {
       return [
-        { id: "home", label: "Accueil", icon: HiHome, path: "/student/dashboard" },
-        { id: "courses", label: "Mes Cours", icon: HiBookOpen, path: "/courses" },
-        { id: "assignments", label: "Quiz", icon: HiClipboardList, path: "/student/quizzes" },
-        { id: "calendar", label: "Calendrier", icon: HiCalendar, path: "/student/calendar" },
-        { id: "messaging", label: "Messagerie", icon: HiChatAlt2, path: "/student/messaging" },
+        { id: "home", label: "Accueil", icon: HiHome, path: "/etudiant" },
+        { id: "courses", label: "Mes Cours", icon: HiBookOpen, path: "/etudiant/courses" },
+        { id: "assignments", label: "Quiz", icon: HiClipboardList, path: "/etudiant/quiz" },
+        { id: "todos", label: "To-Do Liste", icon: HiCheckCircle, path: "/etudiant/todos" },
+        { id: "messaging", label: "Messagerie", icon: HiChatAlt2, path: "/etudiant/messages" },
       ];
     }
   };
 
   const menuItems = getMenuItems();
 
-  // Filtrage des cours
-  const filteredCourses = courses.filter(course =>
-    !isSearchOpen || !searchTerm ||
-    course.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    course.description?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  // Filtrage et tri des cours
+  const filteredCourses = courses
+    .filter(course =>
+      !searchTerm ||
+      course.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      course.description?.toLowerCase().includes(searchTerm.toLowerCase())
+    )
+    .sort((a, b) => {
+      if (sortBy === "name") return (a.title || "").localeCompare(b.title || "");
+      if (sortBy === "students") return (b.students_count || 0) - (a.students_count || 0);
+      return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+    });
+
+  // Stats résumé
+  const totalStudents = courses.reduce((sum, c) => sum + (c.students_count || 0), 0);
+  const totalContents = courses.reduce((sum, c) => sum + (c.contents_count || 0), 0);
 
   return (
     <div className={`student-dashboard-wrapper ${sidebarOpen ? "sidebar-active" : ""}`}>
@@ -207,28 +273,29 @@ export default function CoursesList() {
             </div>
             
             <div className="header-actions">
-              {/* Bouton recherche */}
-              <button
-                onClick={() => setIsSearchOpen(!isSearchOpen)}
-                className="header-icon-btn"
-                aria-label="Rechercher"
-              >
-                <HiSearch />
-              </button>
-
-              <button className="header-icon-btn header-notification-btn">
-                <HiBell />
-              </button>
+              <NotificationDropdown />
               
               <div className="header-user-menu">
-                <div className="header-user-avatar" onClick={toggleProfileMenu}>
-                  <HiUser className="avatar-icon" />
-                  <span className="avatar-initials">{getInitials()}</span>
-                </div>
+                <UserAvatar
+                  firstName={user?.first_name}
+                  lastName={user?.last_name}
+                  profileImage={getProfileImageUrl(user?.profile_image)}
+                  useGeneratedAvatar={true}
+                  size={40}
+                  className="header-user-avatar"
+                  onClick={toggleProfileMenu}
+                />
                 {profileMenuOpen && (
                   <div className="header-profile-dropdown">
                     <div className="profile-dropdown-header">
-                      <div className="profile-dropdown-avatar">{getInitials()}</div>
+                      <UserAvatar
+                        firstName={user?.first_name}
+                        lastName={user?.last_name}
+                        profileImage={getProfileImageUrl(user?.profile_image)}
+                        useGeneratedAvatar={true}
+                        size={48}
+                        className="profile-dropdown-avatar"
+                      />
                       <div>
                         <p className="profile-dropdown-name">{getFullName()}</p>
                         <p className="profile-dropdown-email">{getEmail()}</p>
@@ -249,122 +316,215 @@ export default function CoursesList() {
           </div>
         </header>
 
-        {/* BARRE DE RECHERCHE */}
-        {isSearchOpen && (
-          <div className="search-bar-container" style={{ padding: "1rem 1.5rem", background: "#f9fafb", borderBottom: "1px solid #e5e7eb" }}>
-            <div style={{ maxWidth: "1400px", margin: "0 auto", position: "relative" }}>
-              <input
-                type="text"
-                placeholder="Rechercher dans vos cours..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                autoFocus
-                style={{
-                  width: "100%",
-                  padding: "0.75rem 3rem 0.75rem 1rem",
-                  border: "2px solid #7c3aed",
-                  borderRadius: "12px",
-                  fontSize: "1rem",
-                  outline: "none"
-                }}
-              />
-              <button
-                onClick={() => {
-                  setSearchTerm("");
-                  setIsSearchOpen(false);
-                }}
-                style={{
-                  position: "absolute",
-                  right: "0.5rem",
-                  top: "50%",
-                  transform: "translateY(-50%)",
-                  background: "#7c3aed",
-                  color: "white",
-                  border: "none",
-                  borderRadius: "8px",
-                  width: "2.5rem",
-                  height: "2.5rem",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  cursor: "pointer"
-                }}
-              >
-                <HiX />
-              </button>
-              {searchTerm && (
-                <p style={{ marginTop: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
-                  {filteredCourses.length} cours trouvé{filteredCourses.length > 1 ? "s" : ""}
-                </p>
-              )}
-            </div>
-          </div>
-        )}
-
         {/* CONTENU PRINCIPAL */}
         <main className="student-main-content">
           <div className="student-container">
 
-            <div className="page-header">
-            <h1 className="page-main-title">Mes Cours</h1>
-            <p className="page-main-subtitle">Gérez tous vos cours en un seul endroit</p>
-          </div>
+            {/* Hero Section */}
+            <div className="courses-hero-section">
+              <div className="courses-hero-content">
+                <div className="courses-hero-text">
+                  <h1 className="courses-hero-title">
+                    <HiBookOpen className="title-icon" />
+                    Mes Cours
+                  </h1>
+                  <p className="courses-hero-subtitle">
+                    Gérez, organisez et suivez tous vos cours en un seul endroit
+                  </p>
+                </div>
+                <button onClick={openCreateModal} className="courses-create-btn">
+                  <HiPlus /> Créer un cours
+                </button>
+              </div>
+              
+              {/* Stats Cards */}
+              <div className="courses-stats-row">
+                <div className="courses-stat-mini">
+                  <div className="stat-mini-icon courses">
+                    <HiBookOpen />
+                  </div>
+                  <div className="stat-mini-content">
+                    <span className="stat-mini-value">{courses.length}</span>
+                    <span className="stat-mini-label">Cours créés</span>
+                  </div>
+                </div>
+                <div className="courses-stat-mini">
+                  <div className="stat-mini-icon students">
+                    <HiUserGroup />
+                  </div>
+                  <div className="stat-mini-content">
+                    <span className="stat-mini-value">{totalStudents}</span>
+                    <span className="stat-mini-label">Étudiants inscrits</span>
+                  </div>
+                </div>
+                <div className="courses-stat-mini">
+                  <div className="stat-mini-icon contents">
+                    <HiDocumentText />
+                  </div>
+                  <div className="stat-mini-content">
+                    <span className="stat-mini-value">{totalContents}</span>
+                    <span className="stat-mini-label">Ressources</span>
+                  </div>
+                </div>
+              </div>
+            </div>
 
-          <div className="text-right mb-8">
-            <button onClick={openCreateModal} className="course-btn1 text-lg px-8 py-4">
-              <HiPlus className="mr-2" /> Créer un cours
-            </button>
-          </div>
-          <div className="text-left mb-8">
-            <button onClick={() => navigate("/enseignant")} className="course-btn2 text-lg px-8 py-4">
-              <HiArrowLeft className="mr-2" /> Retour au tableau de bord
-            </button>
-          </div>
+            {/* Toolbar */}
+            <div className="courses-toolbar">
+              <div className="toolbar-left">
+                <div className="search-box-courses">
+                  <HiSearch className="search-icon" />
+                  <input
+                    type="text"
+                    placeholder="Rechercher un cours..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="search-input-courses"
+                  />
+                  {searchTerm && (
+                    <button className="search-clear" onClick={() => setSearchTerm("")}>
+                      <HiX />
+                    </button>
+                  )}
+                </div>
+                
+                <div className="sort-select-wrapper">
+                  <HiSortAscending className="sort-icon" />
+                  <select 
+                    value={sortBy} 
+                    onChange={(e) => setSortBy(e.target.value)}
+                    className="sort-select"
+                  >
+                    <option value="recent">Plus récents</option>
+                    <option value="name">Nom (A-Z)</option>
+                    <option value="students">Nb étudiants</option>
+                  </select>
+                </div>
+              </div>
+              
+              <div className="toolbar-right">
+                <div className="view-toggle">
+                  <button 
+                    className={`view-btn ${viewMode === 'grid' ? 'active' : ''}`}
+                    onClick={() => setViewMode('grid')}
+                    title="Vue grille"
+                  >
+                    <HiViewGrid />
+                  </button>
+                  <button 
+                    className={`view-btn ${viewMode === 'list' ? 'active' : ''}`}
+                    onClick={() => setViewMode('list')}
+                    title="Vue liste"
+                  >
+                    <HiViewList />
+                  </button>
+                </div>
+                
+                <button onClick={() => navigate("/enseignant")} className="back-btn-courses">
+                  <HiArrowLeft /> Retour
+                </button>
+              </div>
+            </div>
+
+            {/* Résultats de recherche */}
+            {searchTerm && (
+              <p className="search-results-info">
+                {filteredCourses.length} cours trouvé{filteredCourses.length > 1 ? "s" : ""} pour "{searchTerm}"
+              </p>
+            )}
 
           {loading ? (
-            <p className="text-center py-20 text-gray-500 text-xl">Chargement...</p>
+            <div className="courses-loading">
+              <div className="loading-spinner"></div>
+              <p>Chargement de vos cours...</p>
+            </div>
           ) : courses.length === 0 ? (
-            <div className="text-center py-32"> {/* état vide inchangé */} </div>
+            <div className="courses-empty-state">
+              <div className="empty-icon-wrapper">
+                <HiBookOpen />
+              </div>
+              <h3>Aucun cours créé</h3>
+              <p>Commencez par créer votre premier cours pour partager vos connaissances</p>
+              <button onClick={openCreateModal} className="empty-create-btn">
+                <HiPlus /> Créer mon premier cours
+              </button>
+            </div>
+          ) : filteredCourses.length === 0 ? (
+            <div className="courses-empty-state">
+              <div className="empty-icon-wrapper search">
+                <HiSearch />
+              </div>
+              <h3>Aucun résultat</h3>
+              <p>Aucun cours ne correspond à "{searchTerm}"</p>
+              <button onClick={() => setSearchTerm("")} className="empty-create-btn secondary">
+                <HiX /> Effacer la recherche
+              </button>
+            </div>
           ) : (
-            <div className="student-courses-list">
-
+            <div className={`courses-grid ${viewMode}`}>
               {filteredCourses.map(course => (
-                <div key={course.id} className="student-course-card group">
-                  <div className="course-card-icon"><HiFolder /></div>
-                  <div className="course-card-details flex-1">
-                    <h3 className="course-card-title">{course.title}</h3>
-                    <p className="course-card-meta">
-                      {course.description || "Aucune description"} • Créé le{" "}
-                      {new Date(course.createdAt || Date.now()).toLocaleDateString("fr-FR")}
+                <div 
+                  key={course.id} 
+                  className={`course-card-new ${viewMode}`}
+                  onClick={() => navigate(`/enseignant/course/${course.id}`)}
+                >
+                  <div className="course-card-header-new">
+                    <div className="course-icon-new">
+                      <HiFolder />
+                    </div>
+                    <div className="course-actions-new">
+                      <button 
+                        onClick={(e) => { e.stopPropagation(); navigate(`/enseignant/course/${course.id}`); }} 
+                        className="action-btn-new view"
+                        title="Voir"
+                      >
+                        <HiEye />
+                      </button>
+                      <button 
+                        onClick={(e) => { e.stopPropagation(); openEditModal(course); }} 
+                        className="action-btn-new edit"
+                        title="Modifier"
+                      >
+                        <HiPencil />
+                      </button>
+                      <button 
+                        onClick={(e) => { e.stopPropagation(); handleDelete(course.id); }} 
+                        className="action-btn-new delete"
+                        title="Supprimer"
+                      >
+                        <HiTrash />
+                      </button>
+                    </div>
+                  </div>
+                  
+                  <div className="course-card-body-new">
+                    <h3 className="course-title-new">{course.title}</h3>
+                    <p className="course-description-new">
+                      {course.description || "Aucune description disponible"}
                     </p>
                   </div>
-                  <div className="flex gap-3 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                    <button 
-                      onClick={(e) => { 
-                        e.stopPropagation(); 
-                        navigate(`/enseignant/course/${course.id}`); 
-                      }} 
-                      className="course-action-btn course-edit-btn" 
-                      title="Voir"
-                    >
-                      <HiEye />
-                    </button>
-                    <button onClick={(e) => { e.stopPropagation(); openEditModal(course); }} className="course-action-btn course-edit-btn" title="Modifier"><HiPencil /></button>
-                    <button onClick={(e) => { e.stopPropagation(); handleDelete(course.id); }} className="course-action-btn course-delete-btn" title="Supprimer"><HiTrash /></button>
+                  
+                  <div className="course-card-footer-new">
+                    <div className="course-meta-new">
+                      <span className="meta-item">
+                        <HiUserGroup />
+                        {course.students_count || 0} étudiants
+                      </span>
+                      <span className="meta-item">
+                        <HiDocumentText />
+                        {course.contents_count || 0} ressources
+                      </span>
+                    </div>
+                    <div className="course-date-new">
+                      <HiCalendar />
+                      {new Date(course.createdAt || Date.now()).toLocaleDateString("fr-FR", {
+                        day: "numeric",
+                        month: "short"
+                      })}
+                    </div>
                   </div>
                 </div>
               ))}
-
-              {/* Aucun résultat trouvé */}
-              {isSearchOpen && searchTerm && filteredCourses.length === 0 && (
-                <div className="text-center py-32">
-                  <div className="bg-purple-50 w-32 h-32 rounded-full flex items-center justify-center mx-auto mb-8">
-                    <HiSearch className="text-6xl text-purple-300" />
-                  </div>
-                  <p className="text-2xl text-gray-700 mb-2">Aucun cours trouvé</p>
-                  <p className="text-lg text-purple-600 font-medium">pour "<span className="italic">{searchTerm}</span>"</p>
-                </div>
-              )}
             </div>
           )}
           

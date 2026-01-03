@@ -12,11 +12,14 @@ router.get("/", auth, async (req, res) => {
       SELECT 
         id,
         type,
+        category,
         title,
         message,
-        is_read as read,
+        is_read as \`read\`,
         created_at,
         CASE
+          WHEN TIMESTAMPDIFF(MINUTE, created_at, NOW()) < 1 
+            THEN 'À l''instant'
           WHEN TIMESTAMPDIFF(MINUTE, created_at, NOW()) < 60 
             THEN CONCAT('Il y a ', TIMESTAMPDIFF(MINUTE, created_at, NOW()), ' minute', IF(TIMESTAMPDIFF(MINUTE, created_at, NOW()) > 1, 's', ''))
           WHEN TIMESTAMPDIFF(HOUR, created_at, NOW()) < 24 

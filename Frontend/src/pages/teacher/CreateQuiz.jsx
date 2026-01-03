@@ -25,7 +25,9 @@ import {
 import { teacherQuizService } from "../../services/quizService";
 import { courseService } from "../../services/courseService";
 import Footer from "../../components/Footer";
-import "./TeacherCourseDetail.css";
+import NotificationDropdown from "../../components/NotificationDropdown";
+import UserAvatar from "../../components/UserAvatar";
+import "./TeacherDashboard.css";
 import "./QuizPages.css";
 import "../dashboard-base.css";
 
@@ -57,17 +59,40 @@ export default function CreateQuiz() {
   const [user, setUser] = useState(null);
 
   useEffect(() => {
-    loadCourses();
-    
-    // Récupérer l'utilisateur
-    const storedUser = localStorage.getItem("user");
-    if (storedUser) {
-      try {
-        setUser(JSON.parse(storedUser));
-      } catch (err) {
-        console.error("Erreur parsing user", err);
+    const loadUserProfile = async () => {
+      const storedUser = localStorage.getItem("user");
+      if (storedUser) {
+        try {
+          setUser(JSON.parse(storedUser));
+        } catch (err) {
+          console.error("Erreur parsing user", err);
+        }
       }
-    }
+
+      try {
+        const token = localStorage.getItem("token");
+        if (token) {
+          const response = await fetch("http://localhost:5000/api/profile/me", {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          });
+
+          if (response.ok) {
+            const profileData = await response.json();
+            setUser(prevUser => ({
+              ...prevUser,
+              ...profileData,
+              profile_image: profileData.profile_image
+            }));
+          }
+        }
+      } catch (error) {
+        console.error("Erreur chargement profil:", error);
+      }
+    };
+
+    loadUserProfile();
   }, []);
 
   useEffect(() => {
@@ -104,9 +129,9 @@ export default function CreateQuiz() {
 
   const teacherMenuItems = [
     { id: "home", label: "Accueil", icon: HiHome, path: "/enseignant/dashboard" },
-    { id: "courses", label: "Mes Cours", icon: HiBookOpen, path: "/courses" },
+    { id: "courses", label: "Mes Cours", icon: HiBookOpen, path: "/enseignant/courses" },
     { id: "assignments", label: "Quiz", icon: HiClipboardList, path: "/enseignant/assignments" },
-    { id: "calendar", label: "Planning", icon: HiCalendar, path: "/enseignant/planning" },
+    { id: "planning", label: "Sessions", icon: HiCalendar, path: "/enseignant/planning" },
     { id: "messaging", label: "Messagerie", icon: HiChatAlt2, path: "/enseignant/messaging" },
     { id: "statistics", label: "Statistiques", icon: HiChartBar, path: "/enseignant/statistics" },
     { id: "resources", label: "Ressources", icon: HiDocumentText, path: "/enseignant/resources" },
@@ -237,6 +262,26 @@ export default function CreateQuiz() {
           })}
         </nav>
 
+        <div className="sidebar-quick-actions">
+          <div className="sidebar-section-title">Actions rapides</div>
+          <button className="sidebar-nav-item" onClick={() => { setSidebarOpen(false); navigate("/enseignant/courses"); }}>
+            <HiPlus className="sidebar-nav-icon" />
+            <span>Créer un cours</span>
+          </button>
+          <button className="sidebar-nav-item" onClick={() => { setSidebarOpen(false); navigate("/enseignant/planning"); }}>
+            <HiCalendar className="sidebar-nav-icon" />
+            <span>Planifier une session</span>
+          </button>
+          <button className="sidebar-nav-item" onClick={() => { setSidebarOpen(false); navigate("/enseignant/resources"); }}>
+            <HiDocumentText className="sidebar-nav-icon" />
+            <span>Voir les ressources</span>
+          </button>
+          <button className="sidebar-nav-item" onClick={() => { setSidebarOpen(false); navigate("/enseignant/statistics"); }}>
+            <HiChartBar className="sidebar-nav-icon" />
+            <span>Voir les statistiques</span>
+          </button>
+        </div>
+
         <div className="sidebar-footer">
           <button className="sidebar-nav-item logout-item" onClick={logoutAndRedirect}>
             <HiLogout className="sidebar-nav-icon" />
@@ -259,19 +304,27 @@ export default function CreateQuiz() {
             </div>
             
             <div className="header-actions">
-              <button className="header-icon-btn header-notification-btn">
-                <HiBell />
-              </button>
+              <NotificationDropdown />
               
               <div className="header-user-menu">
-                <div className="header-user-avatar" onClick={toggleProfileMenu}>
-                  <HiUser className="avatar-icon" />
-                  <span className="avatar-initials">{getInitials()}</span>
-                </div>
+                <UserAvatar
+                  firstName={user?.first_name}
+                  lastName={user?.last_name}
+                  profileImage={user?.profile_image}
+                  size={40}
+                  className="header-user-avatar"
+                  onClick={toggleProfileMenu}
+                />
                 {profileMenuOpen && (
                   <div className="header-profile-dropdown">
                     <div className="profile-dropdown-header">
-                      <div className="profile-dropdown-avatar">{getInitials()}</div>
+                      <UserAvatar
+                        firstName={user?.first_name}
+                        lastName={user?.last_name}
+                        profileImage={user?.profile_image}
+                        size={48}
+                        className="profile-dropdown-avatar"
+                      />
                       <div>
                         <p className="profile-dropdown-name">{getFullName()}</p>
                         <p className="profile-dropdown-email">{getEmail()}</p>
@@ -300,7 +353,10 @@ export default function CreateQuiz() {
         <div className="create-quiz-container">
           {/* Page Title */}
           <div className="create-quiz-header">
-            <h1>Créer un quiz</h1>
+            <h1 style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+              <HiClipboardList style={{ color: "#7c3aed", fontSize: "2rem" }} />
+              Créer un quiz
+            </h1>
             <p>Créez un quiz avec correction automatique pour vos étudiants</p>
           </div>
 

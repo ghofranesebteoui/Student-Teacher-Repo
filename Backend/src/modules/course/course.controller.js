@@ -317,3 +317,81 @@ function isVideoUrl(url) {
     url.includes("vimeo.com")
   );
 }
+
+// Récupérer les étudiants inscrits aux cours de l'enseignant
+exports.getTeacherStudents = async (req, res) => {
+  try {
+    const teacherId = req.user.id;
+
+    // Récupérer tous les étudiants inscrits aux cours de cet enseignant
+    const [students] = await pool.query(
+      `SELECT DISTINCT 
+        u.id,
+        u.fullname,
+        u.email,
+        u.createdAt as member_since,
+        (SELECT COUNT(DISTINCT ce2.course_id) 
+         FROM course_enrollments ce2 
+         JOIN courses c2 ON ce2.course_id = c2.id 
+         WHERE ce2.student_id = u.id AND c2.teacherId = ? AND ce2.status = 'active') as enrolled_courses_count,
+        (SELECT GROUP_CONCAT(c3.title SEPARATOR ', ') 
+         FROM course_enrollments ce3 
+         JOIN courses c3 ON ce3.course_id = c3.id 
+         WHERE ce3.student_id = u.id AND c3.teacherId = ? AND ce3.status = 'active') as course_names,
+        ce.enrolled_at as last_enrollment_date
+       FROM users u
+       JOIN course_enrollments ce ON u.id = ce.student_id
+       JOIN courses c ON ce.course_id = c.id
+       WHERE c.teacherId = ? AND ce.status = 'active' AND u.role = 'etudiant'
+       ORDER BY ce.enrolled_at DESC`,
+      [teacherId, teacherId, teacherId]
+    );
+
+    res.json(students);
+  } catch (err) {
+    console.error("Erreur getTeacherStudents:", err);
+    res.status(500).json({ message: "Erreur serveur" });
+  }
+};
+
+// Récupérer les étudiants d'un cours spécifique
+exports.getCourseStudents = async (req, res) => {
+  try {
+    const courseId = req.params.id;
+    const teacherId = req.user.id;
+
+    // Vérifier que le cours appartient à l'enseignant
+    const [courses] = await pool.query(
+      "SELECT id, title FROM courses WHERE id = ? AND teacherId = ?",
+      [courseId, teacherId]
+    );
+
+    if (courses.length === 0) {
+      return res.status(404).json({ message: "Cours non trouvé" });
+    }
+
+    // Récupérer les étudiants du cours
+    const [students] = await pool.query(
+      `SELECT 
+        u.id,
+        u.fullname,
+        u.email,
+        ce.enrolled_at,
+        ce.status,
+        ce.progress
+       FROM users u
+       JOIN course_enrollments ce ON u.id = ce.student_id
+       WHERE ce.course_id = ? AND ce.status = 'active'
+       ORDER BY ce.enrolled_at DESC`,
+      [courseId]
+    );
+
+    res.json({
+      course: courses[0],
+      students: students,
+    });
+  } catch (err) {
+    console.error("Erreur getCourseStudents:", err);
+    res.status(500).json({ message: "Erreur serveur" });
+  }
+};

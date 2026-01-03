@@ -124,7 +124,7 @@
   margin-bottom: 1.5rem;
   flex-wrap: wrap;
   position: relative;
-  z-index: 100; /* Assurer que le toolbar est au-dessus */
+  z-index: 10;
 }
 
 .messaging-search-box {
@@ -133,7 +133,7 @@
   position: relative;
   display: flex;
   align-items: center;
-  z-index: 101; /* Au-dessus du toolbar */
+  z-index: 1; /* Relatif au toolbar */
 }
 
 .search-icon {
@@ -199,11 +199,10 @@
   border: 1px solid #e5e7eb;
   border-radius: 0.75rem;
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
-  z-index: 1000; /* Très haut pour être au-dessus de tout */
+  z-index: 100; /* Au-dessus du toolbar mais en dessous du header */
   max-height: 400px;
   overflow-y: auto;
   animation: slideDown 0.2s ease;
-  /* Empêcher le dropdown d'affecter le layout */
   margin: 0;
   width: 100%;
 }

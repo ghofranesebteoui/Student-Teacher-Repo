@@ -3,7 +3,7 @@ import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { 
   HiArrowLeft, HiDownload, HiPlay, HiExternalLink, HiAcademicCap, HiClock, HiFolder,
-  HiMenu, HiHome, HiBookOpen, HiClipboardList, HiCalendar, HiChatAlt2,
+  HiMenu, HiHome, HiBookOpen, HiClipboardList, HiCheckCircle, HiChatAlt2,
   HiBell, HiUser, HiX, HiLogout, HiChartBar, HiDocumentText
 } from "react-icons/hi";
 import { courseService } from "../../services/courseService";
@@ -87,20 +87,20 @@ export default function CourseDetail() {
     if (role === "enseignant" || role === "teacher") {
       return [
         { id: "home", label: "Accueil", icon: HiHome, path: "/enseignant/dashboard" },
-        { id: "courses", label: "Mes Cours", icon: HiBookOpen, path: "/courses" },
+        { id: "courses", label: "Mes Cours", icon: HiBookOpen, path: "/enseignant/courses" },
         { id: "assignments", label: "Quiz", icon: HiClipboardList, path: "/enseignant/assignments" },
-        { id: "calendar", label: "Planning", icon: HiCalendar, path: "/enseignant/planning" },
+        { id: "todos", label: "To-Do Liste", icon: HiCheckCircle, path: "/enseignant/todos" },
         { id: "messaging", label: "Messagerie", icon: HiChatAlt2, path: "/enseignant/messaging" },
         { id: "statistics", label: "Statistiques", icon: HiChartBar, path: "/enseignant/statistics" },
         { id: "resources", label: "Ressources", icon: HiDocumentText, path: "/enseignant/resources" },
       ];
     } else {
       return [
-        { id: "home", label: "Accueil", icon: HiHome, path: "/student/dashboard" },
-        { id: "courses", label: "Mes Cours", icon: HiBookOpen, path: "/courses" },
-        { id: "assignments", label: "Quiz", icon: HiClipboardList, path: "/student/quizzes" },
-        { id: "calendar", label: "Calendrier", icon: HiCalendar, path: "/student/calendar" },
-        { id: "messaging", label: "Messagerie", icon: HiChatAlt2, path: "/student/messaging" },
+        { id: "home", label: "Accueil", icon: HiHome, path: "/etudiant" },
+        { id: "courses", label: "Mes Cours", icon: HiBookOpen, path: "/etudiant/courses" },
+        { id: "assignments", label: "Quiz", icon: HiClipboardList, path: "/etudiant/quiz" },
+        { id: "todos", label: "To-Do Liste", icon: HiCheckCircle, path: "/etudiant/todos" },
+        { id: "messaging", label: "Messagerie", icon: HiChatAlt2, path: "/etudiant/messages" },
       ];
     }
   };

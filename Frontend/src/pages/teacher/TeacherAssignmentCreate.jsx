@@ -10,8 +10,8 @@ import {
 import { courseService } from "../../services/courseService";
 import { assignmentService } from "../../services/assignmentService";
 import Footer from "../../components/Footer";
-import "./TeacherCourseDetail.css";
-import "./TeacherAssignments.css";
+import "./TeacherDashboard.css";
+import "./TeacherDashboard.css";
 
 export default function TeacherAssignmentCreate() {
   const navigate = useNavigate();

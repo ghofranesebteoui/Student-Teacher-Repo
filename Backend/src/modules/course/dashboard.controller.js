@@ -8,9 +8,8 @@ exports.getTeacherSchedule = async (req, res) => {
        (SELECT COUNT(DISTINCT student_id) FROM course_enrollments WHERE course_id = cs.course_id AND status = 'active') as students_count
        FROM course_schedule cs
        JOIN courses c ON cs.course_id = c.id
-       WHERE cs.teacher_id = ? AND cs.scheduled_date >= NOW() AND cs.status = 'scheduled'
-       ORDER BY cs.scheduled_date ASC
-       LIMIT 10`,
+       WHERE cs.teacher_id = ?
+       ORDER BY cs.scheduled_date DESC`,
       [req.user.id]
     );
     res.json(rows);

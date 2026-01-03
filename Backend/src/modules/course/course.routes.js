@@ -13,6 +13,8 @@ const {
   addContent,
   addLink,
   deleteContent,
+  getTeacherStudents,
+  getCourseStudents,
 } = require("./course.controller");
 
 const {
@@ -88,9 +90,15 @@ router.get("/dashboard/questions", getStudentQuestions);
 router.put("/dashboard/questions/:id/answer", answerQuestion);
 router.get("/dashboard/resources", getTeacherResources);
 
+// Route pour récupérer les étudiants de l'enseignant
+router.get("/students", getTeacherStudents);
+
 // Routes avec paramètre :id (APRÈS les routes statiques)
 router.get("/:id", getCourseById);
 router.route("/:id").put(updateCourse).delete(deleteCourse);
+
+// Route pour récupérer les étudiants d'un cours spécifique
+router.get("/:id/students", getCourseStudents);
 
 // Routes pour les contenus
 router.post("/:id/contents", upload.single("file"), addContent);
